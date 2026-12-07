@@ -40,9 +40,10 @@ function load(k,store=localStorage){try{return JSON.parse(store.getItem(k));}cat
 function save(k,v,store=localStorage){try{if(v===null)store.removeItem(k);else store.setItem(k,JSON.stringify(v));}catch{/* Storage may be disabled in private browsing. */}}
 let local=load(localKey);
 if(local?.version!==1||!Array.isArray(local.players)||local.deeds?.length!==G.board.length)local=base();
+const staticHost=location.protocol==="file:" || location.hostname.endsWith(".github.io");
 const inviteCode=new URLSearchParams(location.search).get("huone")?.toUpperCase();
 const previousSeat=load(roomKey,sessionStorage)||load(lastSeatKey);
-let credentials=inviteCode&&inviteCode!==previousSeat?.code?null:previousSeat,room=null,busy=false,polling=false,botTimer=0,toastTimer=0,sound=!!load("kortteli.sound"),ctx=null,modal="",activeId=null,connected=true;
+let credentials=staticHost||(inviteCode&&inviteCode!==previousSeat?.code)?null:previousSeat,room=null,busy=false,polling=false,botTimer=0,toastTimer=0,sound=!!load("kortteli.sound"),ctx=null,modal="",activeId=null,connected=true;
 let formSeats=names.map((name,i)=>({name,bot:i!==0})),formCount=4;
 const state=()=>room?.game||local;
 const isOnline=()=>!!room;
@@ -177,7 +178,7 @@ function review(){
 }
 function menu(){
   const option=(act,ic,title,detail)=>'<button data-action="'+act+'" class="menu-option">'+icon(ic)+'<span><strong>'+title+'</strong><small>'+detail+'</small></span></button>';
-  show("menu","Pelivalikko",'<div class="modal-content">'+(!credentials?option("localform","dice","Uusi paikallispeli","2–4 ihmistä tai bottia samalla laitteella"):"")+option(room?"lobby":"online","room",room?"Oma verkkohuone":"Pelaa verkossa",room?"Huonekoodi "+esc(room.code):"Luo huone tai liity kaverin koodilla")+(credentials?option("leave","power","Palaa paikallispeliin","Sulje verkkopeli tällä laitteella"):"")+'</div>');
+  show("menu","Pelivalikko",'<div class="modal-content">'+(!credentials?option("localform","dice","Uusi paikallispeli","2–4 ihmistä tai bottia samalla laitteella"):"")+option(room?"lobby":"online","room",room?"Oma verkkohuone":staticHost?"Verkkopelin ohje":"Pelaa verkossa",room?"Huonekoodi "+esc(room.code):staticHost?"Eri laitteilla pelaamiseen tarvitaan oma palvelin":"Luo huone tai liity kaverin koodilla")+(credentials?option("leave","power","Palaa paikallispeliin","Sulje verkkopeli tällä laitteella"):"")+'</div>');
 }
 function localForm(){
   show("localform","Uusi paikallispeli",'<form id="local-form" class="form"><label class="field">Pelaajien määrä<select name="count">'+[2,3,4].map(n=>'<option '+(n===formCount?"selected":"")+'>'+n+'</option>').join("")+'</select></label>'+
@@ -187,7 +188,7 @@ function capture(form){const d=new FormData(form);for(let i=0;i<formCount;i++){i
 function online(tab="create"){
   if(room){lobby();return;}
   const code=new URLSearchParams(location.search).get("huone")||"";
-  if(location.protocol==="file:"){show("online","Pelaa verkossa",'<div class="modal-content"><p>Käynnistä verkkopeli pelin kansiosta komennolla <code>npm start</code> ja avaa selaimessa <code>http://localhost:3000</code>.</p><p>Kaverit liittyvät palvelimesi osoitteessa. Samassa Wi-Fi-verkossa käytetään isännän lähiverkko-osoitetta ja porttia 3000.</p></div>');return;}
+  if(staticHost){show("online","Pelaa verkossa",'<div class="modal-content"><p>Käynnistä verkkopeli pelin kansiosta komennolla <code>npm start</code> ja avaa selaimessa <code>http://localhost:3000</code>.</p><p>Kaverit liittyvät palvelimesi osoitteessa. Samassa Wi-Fi-verkossa käytetään isännän lähiverkko-osoitetta ja porttia 3000.</p></div>');return;}
   show("online","Pelaa verkossa",'<div class="form"><div class="tabs">'+button("create-tab","Luo huone",tab==="create"?"selected":"")+button("join-tab","Liity huoneeseen",tab==="join"?"selected":"")+'</div><form class="form" id="net-form" data-mode="'+tab+'"><label class="field">Pelaajanimi<input required name="name" maxlength="20" value="'+esc(load("kortteli.name")||"")+'" placeholder="Nimesi"></label>'+(tab==="join"?'<label class="field">Huonekoodi<input name="code" maxlength="6" minlength="6" required value="'+esc(code)+'" autocapitalize="characters" placeholder="ABC234"></label>':'<p>Jaa huonekoodi 1–3 kaverille ja aloita peli, kun kaikki ovat mukana.</p>')+'<button class="action">'+(tab==="create"?"Luo huone":"Liity peliin")+'</button><p class="error" role="status"></p></form></div>');
 }
 function lobby(){

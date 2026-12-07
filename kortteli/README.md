@@ -6,7 +6,9 @@ Suomenkielinen kiinteistöpeli 2–4 pelaajalle. Osta Kalliosta tontti, rakenna 
 
 ## Pelaa heti
 
-[Lataa arkisto](https://github.com/zcvrdm77fr-dotcom/fastgaming/archive/refs/heads/main.zip), pura se ja avaa `kortteli/index.html` selaimessa. Ensimmäinen peli alkaa valmiiksi sinulla ja kolmella botilla. **Pelivalikko → Uusi paikallispeli** vaihtaa pelaajamäärää, nimiä ja botteja. Samalla laitteella voi pelata myös useampi ihminen. Peli tallentaa tilanteen selaimeen, kun selain sallii paikallisen tallennuksen.
+**[Avaa peli GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/kortteli/)** ja valitse **Heitä noppia**. Voit pelata botteja vastaan tai samalla laitteella kavereiden kanssa.
+
+Jos haluat pelata ilman verkkoyhteyttä, [lataa arkisto](https://github.com/zcvrdm77fr-dotcom/fastgaming/archive/refs/heads/main.zip), pura se ja avaa `kortteli/index.html` selaimessa. Ensimmäinen peli alkaa valmiiksi sinulla ja kolmella botilla. **Pelivalikko → Uusi paikallispeli** vaihtaa pelaajamäärää, nimiä ja botteja. Samalla laitteella voi pelata myös useampi ihminen. Peli tallentaa tilanteen selaimeen, kun selain sallii paikallisen tallennuksen.
 
 ## Pelaa kavereiden kanssa eri laitteilla
 
