@@ -4,9 +4,9 @@
 
 **[Pelaa Korttelia selaimessa](https://zcvrdm77fr-dotcom.github.io/fastgaming/kortteli/)**
 
-Ostatko Kallion heti vai säästätkö Kaivopuistoon? Kortteli on suomenkielinen kiinteistöpeli 2–4 pelaajalle. Kierrä 28 ruudun Helsinki-lautaa, kerää vuokraa, rakenna taloja ja neuvottele tonttikaupoista.
+Ostatko Hollit heti vai säästätkö Viluluotoon? Kortteli on suomenkielinen kiinteistöpeli 2–4 pelaajalle. Naantalin 28 ruudun laudalta löydät myös Ukko-Pekan, Naantalin lukion, Muumimaailman, Prisman ja Ruonan. Viluluoto on pelin arvokkain tontti. Se maksaa 480 €, ja hotellilla sen vuokra nousee 576 euroon.
 
-[![Korttelin Helsinki-lauta, nopat ja neljä pelaajaa](kortteli/pelipoyta.webp)](https://zcvrdm77fr-dotcom.github.io/fastgaming/kortteli/)
+[![Naantalin saaristolauta, pienoissatama ja neljä pelaajaa](kortteli/pelipoyta.webp)](https://zcvrdm77fr-dotcom.github.io/fastgaming/kortteli/)
 
 ### Pelitavat
 
@@ -27,3 +27,5 @@ npm start
 Avaa isäntäkoneella `http://localhost:3000`. Samassa Wi-Fi-verkossa kaverit avaavat isäntäkoneen lähiverkko-osoitteen portissa `3000`. Säännöt, testit ja tarkemmat huoneohjeet löytyvät [pelin README:stä](kortteli/README.md).
 
 Pelin koodi ja kuvitus on julkaistu [MIT-lisenssillä](kortteli/LICENSE).
+
+Pelin otsikkofontin Barlow Condensedin lisenssi on [SIL Open Font License](kortteli/fonts/OFL.txt).

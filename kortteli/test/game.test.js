@@ -25,7 +25,7 @@ test("valid offers require seller consent and cannot be replayed",()=>{
 test("passing start, time in jail, tax and insolvent players",()=>{
   let s=fresh();s.players[0].pos=26;roll(s,2,2,0);assert.equal(s.players[0].cash,1775);
   s=fresh();s.players[0].pos=19;roll(s,1,1);assert.equal(s.players[0].pos,7);assert.equal(s.players[0].jailed,true);
-  G.apply(s,0,{type:"end"});roll(s,1,1);G.apply(s,1,{type:"end"});roll(s,1,1);assert.equal(s.players[0].pos,7);assert.equal(s.players[0].jailed,false);
+  G.apply(s,0,{type:"end"});roll(s,4,5);G.apply(s,1,{type:"end"});roll(s,1,1);assert.equal(s.players[0].pos,7);assert.equal(s.players[0].jailed,false);
   s=fresh();s.players[0].pos=10;s.players[0].cash=5;s.deeds[1].owner=0;roll(s,1,1);assert.equal(s.phase,"over");assert.deepEqual(s.winners,[1]);assert.equal(s.deeds[1].owner,-1);
 });
 test("unpaid rent transfers remaining cash and property to the creditor",()=>{
@@ -40,4 +40,27 @@ test("100 reproducible four-player games reach a valid finish",()=>{
   for(let n=0;n<100;n++){const s=G.newGame(Array.from({length:4},(_,i)=>({name:"B"+i,bot:true})));let turns=0;
     while(s.phase!=="over"&&turns++<1000)G.apply(s,G.actor(s),G.botAction(s),rng);
     assert.ok(s.winners.length>0);assert.ok(s.round<=30);assert.ok(s.players.every(p=>p.cash>=0));}
+});
+
+test("Naantali landmarks and Viluluoto's hotel",()=>{
+  const names=G.board.map(t=>t.name);
+  for(const name of ["Hollit","Ukko-Pekka","Naantalin lukio","Muumimaailma","Prisma","Ruona","Viluluoto"])assert.ok(names.includes(name));
+  const s=fresh(),i=names.indexOf("Viluluoto");assert.equal(G.board[i].price,Math.max(...G.board.map(t=>t.price||0)));
+  s.deeds[i]={owner:0,houses:3};s.deeds[25].owner=0;
+  G.apply(s,0,{type:"build",tile:i});assert.equal(G.rent(s,i),576);assert.equal(s.deeds[i].houses,4);
+  s.built=false;assert.equal(G.eligibleBuild(s,i),false);
+});
+test("third consecutive double sends the roller to jail without a lap payment",()=>{
+  const s=fresh();
+  roll(s,1,1);G.apply(s,0,{type:"end"});assert.equal(s.turn,0);assert.equal(s.doubles,1);
+  roll(s,1,1);G.apply(s,0,{type:"pass"});G.apply(s,0,{type:"end"});assert.equal(s.doubles,2);
+  s.players[0].pos=27;const balance=s.players[0].cash;
+  roll(s,1,1);assert.equal(s.players[0].pos,7);assert.equal(s.players[0].cash,balance);
+  assert.equal(s.players[0].jailed,true);assert.equal(s.lastRoll.steps,0);
+  G.apply(s,0,{type:"end"});assert.equal(s.turn,1);assert.equal(s.doubles,0);
+});
+test("existing saves keep deeds, cash, turn and pending offers on the new board",()=>{
+  const s=fresh();delete s.edition;s.deeds[8].owner=1;G.apply(s,0,{type:"offer",tile:8,price:175});
+  G.upgradeGame(s);assert.equal(s.edition,"naantali");assert.equal(s.deeds[8].owner,1);assert.equal(s.turn,0);
+  G.apply(s,1,{type:"accept"});assert.equal(s.players[0].cash,1325);assert.equal(s.deeds[8].owner,0);
 });

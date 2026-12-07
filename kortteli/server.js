@@ -4,8 +4,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const Game = require("./game.js");
-const TYPES = {".html":"text/html",".css":"text/css",".js":"text/javascript",".svg":"image/svg+xml"};
-const files = new Set(["index.html","style.css","game.js","app.js","helsinki.svg","icon.svg","LICENSE"]);
+const TYPES = {".html":"text/html",".css":"text/css",".js":"text/javascript",".svg":"image/svg+xml",".webp":"image/webp",".woff":"font/woff"};
+const files = new Set(["index.html","style.css","game.js","app.js","naantali.webp","art.js","fonts/barlow-condensed.woff","fonts/OFL.txt","icon.svg","LICENSE"]);
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const roomTTL = 7*24*60*60*1000;
 const timestamp = () => Date.now();
@@ -26,7 +26,7 @@ function makeServer({dataDir=process.env.DATA_DIR||path.join(__dirname,"data")}=
   function read(code){
     if(!fs.existsSync(file(code)))fail(404,"Huonetta ei löytynyt.");
     const r=JSON.parse(fs.readFileSync(file(code),"utf8"));
-    if(!fresh(r))fail(410,"Huone on vanhentunut.");return r;
+    if(!fresh(r))fail(410,"Huone on vanhentunut.");Game.upgradeGame(r.game);return r;
   }
   function sweep(){for(const f of fs.readdirSync(dataDir)){if(/^[A-Z2-9]{6}\.json$/.test(f) && fs.statSync(path.join(dataDir,f)).mtimeMs+roomTTL<timestamp())fs.unlinkSync(path.join(dataDir,f));}}
   function add(r,name){

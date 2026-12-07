@@ -6,29 +6,39 @@
 })(globalThis, function () {
   "use strict";
   const groups = [
-    ["Itäinen", "#7bb3cc"], ["Koillinen", "#b299cb"], ["Keskinen", "#dc96aa"],
-    ["Pohjoinen", "#e7a573"], ["Läntinen", "#ddc365"], ["Kantakaupunki", "#9bbb87"],
-    ["Eteläinen", "#6db3a4"], ["Rannikko", "#7594b7"], ["Liikenne", "#adb3ac"]
+    ["Kotikadut", "#e7a951"], ["Kohtaamispaikat", "#ba97ff"], ["Kauppapaikat", "#61cd86"],
+    ["Asuinkorttelit", "#62b9ff"], ["Rantaraitti", "#45d4d0"], ["Historialliset pihat", "#f89085"],
+    ["Huvikorttelit", "#f083bc"], ["Saaristo", "#ffcb59"], ["Satamat", "#a9b8cb"]
   ];
-  const plot = (name, group, price) => ({ name, group, price, type: group === 8 ? "station" : "plot" });
-  const special = (name, type) => ({name, type});
+  const plot = (name, group, price, art) => ({name, group, price, art, type: group === 8 ? "station" : "plot"});
+  const special = (name, type, art=type) => ({name, type, art});
   const board = [
-    special("Lähtö","start"), plot("Kontula",0,80), special("Sattuma","chance"), plot("Mellunmäki",0,100),
-    plot("Malmi",1,120), plot("Tapanila",1,140), plot("Pasila",8,180), special("Putka","jail"),
-    plot("Kallio",2,160), special("Sattuma","chance"), plot("Vallila",2,180), plot("Käpylä",3,200),
-    special("Kunnallisvero","tax"), plot("Oulunkylä",3,220), special("Vapaa parkki","park"),
-    plot("Haaga",4,240), special("Sattuma","chance"), plot("Munkkiniemi",4,260), plot("Töölö",5,280),
-    plot("Kamppi",5,300), plot("Rautatieasema",8,180), special("Mene putkaan","gojail"),
-    plot("Punavuori",6,320), special("Sattuma","chance"), plot("Ullanlinna",6,340),
-    plot("Eira",7,360), special("Kiinteistövero","tax"), plot("Kaivopuisto",7,400)
+    special("Lähtö","start"), plot("Karvetti",0,80,"houses"), special("Sattuma","chance"), plot("Taimo",0,100,"grove"),
+    plot("Hollit",1,120,"hangout"), plot("Naantalin lukio",1,140,"school"), plot("Naantalin satama",8,180,"ferry"), special("Putka","jail"),
+    plot("Prisma",2,160,"prisma"), special("Sattuma","chance"), plot("Ukko-Pekka",2,180,"market"), plot("Ruona",3,200,"apartments"),
+    special("Laiturimaksu","tax","anchor"), plot("Maijamäki",3,220,"houses"), special("Uimaranta","park","beach"),
+    plot("Nunnalahti",4,240,"beach"), special("Sattuma","chance"), plot("Kuparivuori",4,260,"hill"), plot("Vanhakaupunki",5,280,"oldtown"),
+    plot("Kultaranta",5,300,"manor"), plot("Vierasvenesatama",8,180,"sail"), special("Mene putkaan","gojail"),
+    plot("Kailo",6,320,"grove"), special("Sattuma","chance"), plot("Muumimaailma",6,340,"tower"),
+    plot("Luonnonmaa",7,360,"bridge"), special("Kiinteistövero","tax"), plot("Viluluoto",7,480,"crown")
   ];
+  const maxLevel = 4;
+  const levelName = level => level === maxLevel ? "Hotelli" : level ? level + (level === 1 ? " talo" : " taloa") : "Rakentamaton";
   const rounds = 30;
   function cleanName(value) { return String(value || "").trim().replace(/[\u0000-\u001f\u007f]/g,"").slice(0,20); }
   function newGame(seats) {
     if (!Array.isArray(seats) || seats.length < 2 || seats.length > 4) throw Error("Pelaajia tarvitaan 2–4.");
-    return { version:1, players:seats.map((s,i)=>({name:cleanName(s.name)||"Pelaaja "+(i+1),bot:!!s.bot,cash:1500,pos:0,jailed:false,out:false})),
+    return { version:1, edition:"naantali", doubles:0, extraTurn:false, lastRoll:null, players:seats.map((s,i)=>({name:cleanName(s.name)||"Pelaaja "+(i+1),bot:!!s.bot,cash:1500,pos:0,jailed:false,out:false})),
       deeds:board.map(()=>({owner:-1,houses:0})),turn:0,round:1,phase:"roll",dice:null,offer:null,
       built:false,traded:false,notice:"",winners:[],log:["Peli alkoi. Jokainen sai 1 500 €."] };
+  }
+  function upgradeGame(s) {
+    if(s && s.edition!=="naantali"){
+      s.edition="naantali";s.doubles=0;s.extraTurn=false;s.lastRoll=null;
+      s.notice="Peli jatkuu Naantalissa. Omistukset ja kassat säilyivät.";
+      s.log=[s.notice];
+    }
+    return s;
   }
   function log(s, msg) { s.notice = msg; s.log.unshift(msg); if(s.log.length>60)s.log.pop(); }
   function holdings(s, who) { return board.map((_,i)=>i).filter(i=>s.deeds[i].owner===who); }
@@ -38,10 +48,10 @@
     const t=board[i], d=s.deeds[i]; if(!t.price)return 0;
     if(t.type==="station")return d.owner>=0 && full(s,d.owner,8)?60:30;
     const base=Math.round(t.price/10);
-    return base * (d.houses ? 2+d.houses*2 : d.owner>=0 && full(s,d.owner,t.group) ? 2 : 1);
+    return base * (d.houses===maxLevel ? 12 : d.houses ? 2+d.houses*2 : d.owner>=0 && full(s,d.owner,t.group) ? 2 : 1);
   }
   function worth(s,who) { return holdings(s,who).reduce((sum,i)=>sum+board[i].price+buildCost(i)*s.deeds[i].houses,s.players[who].cash); }
-  function finish(s,ids) { s.phase="over";s.offer=null;s.winners=ids;log(s,(ids.length>1?"Tasapeli: ":"Voittaja: ")+ids.map(i=>s.players[i].name).join(", ")+"."); }
+  function finish(s,ids) { s.phase="over";s.offer=null;s.extraTurn=false;s.winners=ids;log(s,(ids.length>1?"Tasapeli: ":"Voittaja: ")+ids.map(i=>s.players[i].name).join(", ")+"."); }
   function payment(s,who,amount,to=-1) {
     const p=s.players[who];const paid=Math.min(amount,p.cash); p.cash-=paid;
     if(to>=0)s.players[to].cash+=paid;
@@ -58,16 +68,20 @@
       else if(d.owner!==s.turn){const amount=rent(s,i);log(s,p.name+" maksaa vuokraa "+amount+" € pelaajalle "+s.players[d.owner].name+".");payment(s,s.turn,amount,d.owner);}
       else log(s,p.name+" saapui omaan ruutuunsa "+t.name+".");
     } else if(t.type==="tax"){const amount=i===12?100:150;log(s,p.name+" maksaa veroa "+amount+" €.");payment(s,s.turn,amount);}
-    else if(t.type==="gojail"){p.pos=7;p.jailed=true;log(s,p.name+" joutui putkaan ja lepää seuraavan vuoron.");}
+    else if(t.type==="gojail"){p.pos=7;p.jailed=true;s.extraTurn=false;log(s,p.name+" joutui putkaan ja lepää seuraavan vuoron.");}
     else if(t.type==="chance"){
       const card=Math.floor(rand()*5);
-      if(card===4){p.pos=0;p.cash+=200;log(s,"Sattuma: kyyti lähtöön. "+p.name+" saa 200 €.");}
-      else {const [desc,delta]=[["Kirpputorimyynti",75],["Matkalippu",-40],["Veronpalautus",120],["Putkiremontti",-80]][card];
+      if(card===4){p.pos=0;p.cash+=200;log(s,"Sattuma: veden ääreltä lähtöön. "+p.name+" saa 200 €.");}
+      else {const [desc,delta]=[["Myyntipäivä Naantalin torilla",75],["Vierasvenesataman yömaksu",-40],["Viluluodon kesäjuhlat",120],["Laiturin kunnostus",-80]][card];
         log(s,"Sattuma: "+desc+". "+p.name+(delta>0?" saa ":" maksaa ")+Math.abs(delta)+" €.");
         if(delta>0)p.cash+=delta;else payment(s,s.turn,-delta);}
     } else log(s,p.name+" saapui ruutuun "+t.name+".");
   }
   function next(s) {
+    if(s.extraTurn && !s.players[s.turn].out && !s.players[s.turn].jailed){
+      s.phase="roll";s.extraTurn=false;s.dice=null;s.notice="Tuplaheitto! Heitä uudelleen.";return;
+    }
+    s.extraTurn=false;s.doubles=0;
     let n=s.turn;
     do { n=(n+1)%s.players.length; if(n===0)s.round++; } while(s.players[n].out);
     if(s.round>rounds){
@@ -78,7 +92,7 @@
     s.turn=n;s.phase="roll";s.built=false;s.traded=false;s.notice="";s.dice=null;
   }
   function eligibleBuild(s,i) {
-    const t=board[i],d=s.deeds[i];return !!t && t.type==="plot" && d.owner===s.turn && d.houses<3 && !s.built &&
+    const t=board[i],d=s.deeds[i];return !!t && t.type==="plot" && d.owner===s.turn && d.houses<maxLevel && !s.built &&
       full(s,s.turn,t.group) && s.players[s.turn].cash>=buildCost(i);
   }
   function tradeable(s,i,who) {return Number.isInteger(i) && board[i]?.price && s.deeds[i].owner===who && !board.some((t,k)=>t.group===board[i].group && s.deeds[k].houses>0);}
@@ -99,8 +113,25 @@
         if(s.phase!=="roll")invalid();
         if(p.jailed){p.jailed=false;s.phase="end";log(s,p.name+" vapautui putkasta. Vuoro päättyy.");break;}
         s.dice=[1+Math.floor(rand()*6),1+Math.floor(rand()*6)];
-        {const dest=i+s.dice[0]+s.dice[1];if(dest>=board.length){p.cash+=200;log(s,p.name+" ohitti lähdön ja sai 200 €.");}
-        p.pos=dest%board.length;log(s,p.name+" heitti "+s.dice.join(" + ")+".");arrive(s,rand);}break;
+        {
+          const steps=s.dice[0]+s.dice[1];
+          const double=s.dice[0]===s.dice[1];
+          s.doubles=double?(s.doubles||0)+1:0;
+          s.extraTurn=double;
+          const move={id:(s.lastRoll?.id||0)+1,who,from:i,steps,to:i};
+          s.lastRoll=move;
+          if(s.doubles===3){
+            p.pos=7;p.jailed=true;s.phase="end";s.extraTurn=false;move.steps=0;
+            log(s,p.name+" heitti kolmannet tuplat ja joutui putkaan.");
+          }else{
+            const dest=i+steps;
+            if(dest>=board.length){p.cash+=200;log(s,p.name+" ohitti lähdön ja sai 200 €.");}
+            p.pos=dest%board.length;
+            log(s,p.name+" heitti "+s.dice.join(" + ")+(double?" (tuplat).":"."));
+            arrive(s,rand);
+          }
+          move.to=p.pos;
+        }break;
       case "buy":
         if(s.phase!=="buy" || s.deeds[i].owner!==-1 || p.cash<board[i].price)invalid();
         p.cash-=board[i].price;s.deeds[i].owner=who;s.phase="end";log(s,p.name+" osti kohteen "+board[i].name+" ("+board[i].price+" €).");break;
@@ -109,7 +140,7 @@
       case "end":if(s.phase!=="end")invalid();next(s);break;
       case "build":
         if(!["roll","end"].includes(s.phase)||!Number.isInteger(action.tile)||!eligibleBuild(s,action.tile))invalid();
-        p.cash-=buildCost(action.tile);s.deeds[action.tile].houses++;s.built=true;log(s,p.name+" rakensi talon: "+board[action.tile].name+".");break;
+        p.cash-=buildCost(action.tile);s.deeds[action.tile].houses++;s.built=true;log(s,p.name+(s.deeds[action.tile].houses===maxLevel?" avasi hotellin: ":" rakensi talon: ")+board[action.tile].name+".");break;
       case "offer":{
         const tile=action.tile,seller=s.deeds[tile]?.owner,price=action.price;
         if(!["roll","end"].includes(s.phase)||s.traded||!(seller>=0)||seller===who||!tradeable(s,tile,seller)||!Number.isSafeInteger(price)||price<1||price>p.cash)invalid();
@@ -142,5 +173,5 @@
     if(s.phase==="buy")return {type:p.cash>=board[p.pos].price+90?"buy":"pass"};
     return {type:s.phase==="roll"?"roll":"end"};
   }
-  return {board,groups,rounds,cleanName,newGame,holdings,full,buildCost,rent,worth,eligibleBuild,tradeable,apply,resign,actor,botAction};
+  return {board,groups,rounds,maxLevel,levelName,upgradeGame,cleanName,newGame,holdings,full,buildCost,rent,worth,eligibleBuild,tradeable,apply,resign,actor,botAction};
 });
