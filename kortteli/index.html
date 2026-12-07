@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172421">
+  <title>Kortteli – Helsingin kiinteistöpeli</title>
+  <meta name="description" content="Osta Helsingin kortteleita, rakenna taloja ja käy kauppaa kavereiden tai bottien kanssa.">
+  <link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+  <script defer src="game.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="topbar">
+  <a class="brand" href="./index.html" aria-label="Kortteli, pelipöytä"><img src="icon.svg" alt="">Kortteli<span>.</span></a>
+  <nav aria-label="Päävalikko"><button class="navcurrent" data-action="board"><i data-icon="board"></i>Pelipöytä</button><button data-action="rules"><i data-icon="book"></i>Säännöt</button></nav>
+  <div class="tools"><button id="audio" data-action="sound" class="iconbtn" aria-label="Äänet"></button><a class="source" aria-label="Lähdekoodi GitHubissa" href="https://github.com/zcvrdm77fr-dotcom/fastgaming/tree/main/kortteli" target="_blank" rel="noopener"><i data-icon="code"></i><span>Lähdekoodi</span></a></div>
+</div></header>
+<main>
+  <section class="heading"><div><div class="eyebrow"><span class="live-dot"></span><span id="mode-label">PAIKALLINEN PELI</span></div><h1>Helsingin kierros</h1></div>
+    <button class="outline" data-action="new"><i data-icon="sliders"></i>Pelivalikko</button></section>
+  <div class="desk">
+    <section class="board-shell" aria-label="Helsingin pelilauta">
+      <div id="board" class="board">
+        <div class="center">
+          <div class="print-border"><b></b><b></b><b></b><b></b></div>
+          <div class="center-head"><div class="center-small"><span></span> KIINTEISTÖPELI <span></span></div>
+          <div class="city-title">HELSINKI</div><div class="city-sub">Helsingfors</div></div>
+          <img class="skyline" src="helsinki.svg" alt="Kauppatorin ranta, tuomiokirkko ja oranssi raitiovaunu">
+          <div class="coordinates">60°10′ N <b>✦</b> 24°56′ E</div>
+        </div>
+      </div>
+    </section>
+    <aside><section class="panel turn" id="turn" aria-live="polite"></section>
+      <section class="panel" id="players"></section>
+      <section class="panel logpanel" id="log"></section>
+    </aside>
+  </div>
+  <footer><span><i data-icon="cursor"></i>Valitse ruutu nähdäksesi sen tiedot.</span><span>Kortteli <b>·</b> MIT</span></footer>
+</main>
+<dialog id="dialog" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title"></h2><button class="iconbtn" data-action="close" aria-label="Sulje"><i data-icon="x"></i></button></div><div id="modal-body"></div></dialog>
+<div id="toast" role="status"></div>
+<noscript>Pelaamiseen tarvitaan JavaScript.</noscript>
+</body></html>

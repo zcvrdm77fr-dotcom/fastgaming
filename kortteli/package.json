@@ -1,0 +1,14 @@
+{
+  "name": "kortteli",
+  "version": "1.0.0",
+  "description": "Helsinkiläinen kiinteistöpeli 2–4 pelaajalle",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
