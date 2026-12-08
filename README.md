@@ -12,9 +12,9 @@ Ostatko Hollit heti vai säästätkö Viluluotoon? Kortteli on suomenkielinen ki
 
 - **Yksin.** Avaa pelilinkki ja heitä noppia. Vastassa on kolme bottia.
 - **Yhdessä samalla laitteella.** Avaa **Pelivalikko → Uusi paikallispeli**. Valitse pelaajamäärä ja vaihda kavereiden ohjaukseksi **Ihminen**.
-- **Eri laitteilla.** Käynnistä alla oleva Node-palvelin, luo verkkohuone ja jaa kavereille sen osoite ja huonekoodi. GitHub Pagesissa voi pelata yksin ja samalla laitteella.
+- **Eri laitteilla.** Valitse **Kutsu kaveri**, anna pelaajanimi ja luo huone. Jaa **Kopioi kutsulinkki** -painikkeella kutsu 1–3 kaverille. Kun kaikki näkyvät aulassa, paina **Aloita verkkopeli**.
 
-### Käynnistä verkkopeli
+### Oman palvelimen käynnistys
 
 Tarvitset Node.js 20:n tai uudemman. Erillisiä riippuvuuksia ei tarvitse asentaa.
 

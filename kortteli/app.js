@@ -45,15 +45,24 @@ function save(k,v,store=localStorage){try{if(v===null)store.removeItem(k);else s
 let local=load(localKey);
 if(local?.version!==1||!Array.isArray(local.players)||local.deeds?.length!==G.board.length)local=base();
 else if(local.edition!=="naantali"){G.upgradeGame(local);save(localKey,local);}
+const configuredApi=document.querySelector('meta[name="kortteli-api"]').content;
 const staticHost=location.protocol==="file:" || location.hostname.endsWith(".github.io");
+const apiOrigin=staticHost?configuredApi:location.origin;
+const networkAvailable=Boolean(apiOrigin) && location.protocol!=="file:";
+const serverKey=apiOrigin||"offline";
+function randomTicket(){return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replaceAll("+","-").replaceAll("/","_");}
+function randomRoomCode(){const letters="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>letters[n%32]).join("");}
+const roundSelect=(name,selected)=>'<label class="field">Pelin pituus<select name="'+name+'">'+[12,20,30].map(n=>'<option value="'+n+'" '+(n===selected?"selected":"")+'>'+n+' kierrosta · '+({12:"Pikapeli",20:"Tavallinen",30:"Pitkä peli"}[n])+'</option>').join("")+'</select></label>';
+function inviteUrl(code){const url=new URL(location.href);url.search="";url.hash="";url.searchParams.set("huone",code);return url.href;}
+
 const inviteCode=new URLSearchParams(location.search).get("huone")?.toUpperCase();
 const previousSeat=load(roomKey,sessionStorage)||load(lastSeatKey);
-let credentials=staticHost||(inviteCode&&inviteCode!==previousSeat?.code)?null:previousSeat,room=null,busy=false,polling=false,botTimer=0,toastTimer=0,sound=!!load("kortteli.sound"),ctx=null,modal="",activeId=null,connected=true;
-let formSeats=names.map((name,i)=>({name,bot:i!==0})),formCount=4;
+let credentials=!networkAvailable||(inviteCode&&inviteCode!==previousSeat?.code)||(previousSeat?.server&&previousSeat.server!==serverKey)?null:previousSeat,room=null,busy=false,polling=false,botTimer=0,toastTimer=0,sound=!!load("kortteli.sound"),ctx=null,modal="",activeId=null,connected=true;
+let formSeats=names.map((name,i)=>({name,bot:i!==0})),formCount=4,localRounds=30;
 const state=()=>room?.game||local;
 const isOnline=()=>!!room;
 const mine=()=>room?room.you:G.actor(local);
-const canAct=()=>!busy && !(room && !room.game) && state().phase!=="over" && !state().players[G.actor(state())].bot && (!isOnline()||mine()===G.actor(state()));
+const canAct=()=>!busy && (!credentials||(room&&connected)) && !(room && !room.game) && state().phase!=="over" && !state().players[G.actor(state())].bot && (!isOnline()||mine()===G.actor(state()));
 const pulse=msg=>{const el=$("#toast");el.textContent=msg;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),3100);};
 function beep(){if(!sound)return;try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});for(let i=0;i<2;i++){const o=ctx.createOscillator(),v=ctx.createGain(),t=ctx.currentTime+i*.06;o.type="triangle";o.frequency.value=240+i*110;v.gain.setValueAtTime(.055,t);v.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(v);v.connect(ctx.destination);o.start(t);o.stop(t+.1);}}catch{}}
 function button(act,label,cls="action",disabled=false){return '<button type="button" class="'+cls+'" data-action="'+act+'" '+(disabled?"disabled":"")+'>'+label+'</button>';}
@@ -93,15 +102,21 @@ function turn(){
   const result=s.winners.map(i=>s.players[i].name).join(", ");
   if(waiting){title="Odotushuone";desc=room.seats.length+" / 4 pelaajaa paikalla.";controls=button("lobby","Avaa huone");}
   else if(s.phase==="over"){title=s.winners.length>1?"Tasapeli!":esc(result)+" voitti!";desc="Peli on päättynyt.";controls=button("results",icon("trophy")+" Lopputulokset");}
+  else if(s.phase==="auction"){
+    const auction=s.auction,min=G.minimumBid(s);
+    title="Huutokauppa · "+G.board[auction.tile].name;
+    desc=(auction.leader===null?"Lähtöhinta "+cash(min):"Johdossa "+esc(s.players[auction.leader].name)+" · "+cash(auction.price))+". Tarjousvuoro: "+esc(p.name)+".";
+    controls=button("bid","Tarjoa "+cash(min),"action",!me)+button("fold","Vetäydy","secondary",!me);
+  }
   else if(s.phase==="trade"){title="Ostotarjous";desc=esc(p.name)+" päättää kohteesta "+esc(G.board[s.offer.tile].name)+".";controls=button("review","Näytä tarjous");}
   else {
     title=me?(p.name==="Sinä" || isOnline()?"Sinun vuorosi":esc(p.name)+" heittää"):esc(p.name)+" pelaa";
-    if(s.phase==="buy"){title=esc(G.board[p.pos].name);desc="Vapaa kohde · Vuokra "+cash(G.rent(s,p.pos))+".";controls=button("buy","Osta · "+cash(G.board[p.pos].price), "action",!me||p.cash<G.board[p.pos].price)+button("pass","Ohita osto","secondary",!me);}
+    if(s.phase==="buy"){title=esc(G.board[p.pos].name);desc="Vapaa kohde · Vuokra "+cash(G.rent(s,p.pos))+".";controls=button("buy","Osta · "+cash(G.board[p.pos].price), "action",!me||p.cash<G.board[p.pos].price)+button("auction","Huutokauppaan","secondary",!me);}
     else if(s.phase==="end"){desc=message(s.notice);controls=button("end",me?(s.extraTurn?"Ota lisäheitto":"Päätä vuoro"):"Odotetaan vuoroa","action",!me);}
     else{desc=p.jailed?"Putkavuoro. Vapaudut vuoron lopussa.":me?(s.doubles?"Heitit tuplat! Heitä uudelleen.":"Heitä noppia ja kierrä Naantalia."):"Odotetaan pelaajan heittoa.";controls=button("roll",icon("dice")+(p.jailed?" Vapaudu putkasta":" Heitä noppia"),"action",!me);}
   }
   const dice=s.dice||[3,5];
-  const round='<span class="round">Kierros <b>'+s.round+'</b> / '+G.rounds+'</span>';
+  const round='<span class="round">Kierros <b>'+(waiting?1:s.round)+'</b> / '+(waiting?room.roundLimit:(s.roundLimit||G.rounds))+'</span>';
   const badge=waiting?"Odotushuone":s.phase==="over"?"Peli päättyi":"Pelivuoro";
   $("#turn").innerHTML='<div class="panel-heading"><div class="eyebrow"><span class="live-dot"></span>'+badge+'</div>'+round+'</div>'+
     '<div class="turn-middle"><div class="turn-copy"><h2>'+title+'</h2><p class="desc">'+desc+'</p></div><div class="rollrow" '+(s.dice?'aria-label="Viimeisin heitto"':'aria-hidden="true"')+'>'+die(dice[0])+die(dice[1])+'</div></div>'+controls;
@@ -156,7 +171,8 @@ function render(){
   if(room&&!room.game)$("#log").innerHTML='<h2>Peliloki</h2>'+history(["Odotetaan pelin aloitusta."]);
   $("#mode-label").textContent=room?"VERKKOPELI · "+room.code+(connected?"":" · YHTEYS KATKENNUT"):"PAIKALLINEN PELI";
   $("#audio").innerHTML=icon(sound?"volume":"mute");$("#audio").setAttribute("aria-label",sound?"Mykistä äänet":"Ota äänet käyttöön");$("#audio").setAttribute("aria-pressed",String(sound));
-  if(modal==="lobby"&&room){if(!room.game)lobby();else close();}
+  if(modal==="lobby"&&room)lobby();
+  $(".friend-play span").textContent=room?"Oma huone":"Kutsu kaveri";
   if(modal==="review"&&s.phase!=="trade")close();
   scheduleBot();
 }
@@ -166,26 +182,30 @@ function scheduleBot(){
   botTimer=setTimeout(()=>{if(!room){G.apply(local,G.actor(local),G.botAction(local));save(localKey,local);render();}},780);
 }
 async function request(url,method="GET",payload,token){
-  const res=await fetch(url,{method,headers:{...(payload?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},body:payload?JSON.stringify(payload):undefined,cache:"no-store"});
+  const res=await fetch(apiOrigin+url,{method,signal:AbortSignal.timeout(14000),headers:{...(payload?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},body:payload?JSON.stringify(payload):undefined,cache:"no-store"});
+  if(res.status===204)return null;
   let data;try{data=await res.json();}catch{throw Error("Verkkohuoneet vaativat Korttelin Node-palvelimen.");}
   if(!res.ok)throw Object.assign(Error(data.error||"Pyyntö epäonnistui."),{status:res.status});
   return data;
 }
 function acceptView(data){
   if(room?.code===data.code && room.rev>data.rev)return;
+  if(modal==="lobby"&&room&&!room.game&&data.game)close();
   room=data;connected=true;render();
 }
 async function sync(){
   if(!credentials||polling||busy)return;
   const expected=credentials;polling=true;
-  try{const data=await request("/api/rooms/"+expected.code,"GET",null,expected.token);
-    if(credentials!==expected)return;if(!connected||!room||room.rev!==data.rev)acceptView(data);
+  try{const data=await request("/api/rooms/"+expected.code+(room?"?since="+room.rev:""),"GET",null,expected.token);
+    if(credentials!==expected)return;
+    if(data)acceptView(data);else if(!connected){connected=true;render();}
   }catch(e){if(credentials!==expected)return;
     if([403,404,410].includes(e.status)){clearRoom();pulse(e.message);render();}
     else if(connected){connected=false;render();pulse("Huoneyhteys katkesi. Yritetään uudelleen.");}
   }finally{polling=false;}
 }
-function clearRoom(){if(load(lastSeatKey)?.token===credentials?.token)save(lastSeatKey,null);room=null;credentials=null;connected=true;save(roomKey,null,sessionStorage);}
+function clearRoom(){const clean=new URL(location.href);clean.searchParams.delete("huone");if(location.protocol!=="file:")window.history.replaceState(null,"",clean);
+  if(load(lastSeatKey)?.token===credentials?.token)save(lastSeatKey,null);room=null;credentials=null;connected=true;save(roomKey,null,sessionStorage);}
 async function act(type,extra={}){
   if(!canAct())return;const action={type,...extra},expected=credentials;
   try{
@@ -228,44 +248,63 @@ function tradeForm(){
   if(!canAct()||!["roll","end"].includes(s.phase)||s.traded){show("trade","Tonttikauppa","<p>Voit tarjota toiselle pelaajalle rahaa tontista kerran omalla vuorollasi ennen heittoa tai sen jälkeen, kun laskeutumisruutu on ratkaistu.</p>");return;}
   const options=G.board.map((t,i)=>({t,i,o:s.deeds[i].owner})).filter(({i,o})=>o>=0&&o!==s.turn&&G.tradeable(s,i,o));
   if(!options.length){show("trade","Tonttikauppa","<p>Muilla pelaajilla ei vielä ole myytäviä tontteja. Voit tehdä tarjouksen, kun vastustaja omistaa rakentamattoman kohteen.</p>");return;}
-  show("trade","Tee ostotarjous",'<form class="form" id="offer-form"><label class="field">Kohde<select name="tile">'+options.map(({t,i,o})=>'<option value="'+i+'">'+t.name+' · '+esc(s.players[o].name)+'</option>').join("")+'</select></label><label class="field">Tarjous (€)<input name="price" type="number" min="1" max="'+s.players[s.turn].cash+'" required step="1" value="'+Math.min(s.players[s.turn].cash,options[0].t.price)+'"></label><button class="action">Lähetä tarjous</button></form>');
+  const own=G.holdings(s,s.turn).filter(i=>G.tradeable(s,i,s.turn));
+  show("trade","Tee vaihtotarjous",'<form class="form" id="offer-form"><label class="field">Haluan ostaa<select name="tile">'+options.map(({t,i,o})=>'<option value="'+i+'">'+t.name+' · '+esc(s.players[o].name)+'</option>').join("")+'</select></label>'+
+    '<label class="field">Annan vaihdossa<select name="give"><option value="">Pelkkää rahaa</option>'+own.map(i=>'<option value="'+i+'">'+G.board[i].name+'</option>').join("")+'</select></label>'+
+    '<label class="field">Maksan lisäksi (€)<input name="price" type="number" min="0" max="'+s.players[s.turn].cash+'" required step="1" value="'+Math.min(s.players[s.turn].cash,options[0].t.price)+'"></label><button class="action">Lähetä tarjous</button></form>');
 }
 function review(){
   const s=state();if(s.phase!=="trade")return;const o=s.offer;
-  show("review","Ostotarjous",'<div class="modal-content"><p>'+esc(s.players[o.buyer].name)+' tarjoaa kohteestasi <strong>'+G.board[o.tile].name+'</strong> '+cash(o.price)+'. Myyjä: '+esc(s.players[o.seller].name)+'.</p>'+(canAct()?button("accept","Hyväksy tarjous")+button("reject","Hylkää tarjous","secondary"):'<p>Odotetaan myyjän päätöstä.</p>')+'</div>');
+  show("review","Ostotarjous",'<div class="modal-content"><p>'+esc(s.players[o.buyer].name)+' tarjoaa kohteestasi <strong>'+G.board[o.tile].name+'</strong> '+(o.giveTile!=null?G.board[o.giveTile].name+' + ':'')+cash(o.price)+'. Myyjä: '+esc(s.players[o.seller].name)+'.</p>'+(canAct()?button("accept","Hyväksy tarjous")+button("reject","Hylkää tarjous","secondary"):'<p>Odotetaan myyjän päätöstä.</p>')+'</div>');
 }
 function menu(){
   const option=(act,ic,title,detail)=>'<button data-action="'+act+'" class="menu-option">'+icon(ic)+'<span><strong>'+title+'</strong><small>'+detail+'</small></span></button>';
-  show("menu","Pelivalikko",'<div class="modal-content">'+(!credentials?option("localform","dice","Uusi paikallispeli","2–4 ihmistä tai bottia samalla laitteella"):"")+option(room?"lobby":"online","room",room?"Oma verkkohuone":staticHost?"Verkkopelin ohje":"Pelaa verkossa",room?"Huonekoodi "+esc(room.code):staticHost?"Eri laitteilla pelaamiseen tarvitaan oma palvelin":"Luo huone tai liity kaverin koodilla")+(credentials?option("leave","power","Palaa paikallispeliin","Sulje verkkopeli tällä laitteella"):"")+'</div>');
+  show("menu","Pelivalikko",'<div class="modal-content">'+(!credentials?option("localform","dice","Uusi paikallispeli","2–4 ihmistä tai bottia samalla laitteella"):"")+option(room?"lobby":"online","room",room?"Oma verkkohuone":"Pelaa verkossa",room?"Huonekoodi "+esc(room.code):"Luo huone tai liity kaverin koodilla")+(credentials?option("leave","power","Palaa paikallispeliin","Sulje verkkopeli tällä laitteella"):"")+'</div>');
 }
 function localForm(){
   show("localform","Uusi paikallispeli",'<form id="local-form" class="form"><label class="field">Pelaajien määrä<select name="count">'+[2,3,4].map(n=>'<option '+(n===formCount?"selected":"")+'>'+n+'</option>').join("")+'</select></label>'+
-    Array.from({length:formCount},(_,i)=>'<div class="cols"><label class="field">Pelaaja '+(i+1)+'<input name="name'+i+'" maxlength="20" required value="'+esc(formSeats[i].name)+'"></label><label class="field">Ohjaus<select name="bot'+i+'"><option value="0">Ihminen</option><option value="1" '+(formSeats[i].bot?"selected":"")+'>Botti</option></select></label></div>').join("")+'<p>Uusi peli korvaa tämän laitteen paikallispelin.</p><button class="action">Aloita uusi peli</button></form>');
+    roundSelect("roundLimit",localRounds)+Array.from({length:formCount},(_,i)=>'<div class="cols"><label class="field">Pelaaja '+(i+1)+'<input name="name'+i+'" maxlength="20" required value="'+esc(formSeats[i].name)+'"></label><label class="field">Ohjaus<select name="bot'+i+'"><option value="0">Ihminen</option><option value="1" '+(formSeats[i].bot?"selected":"")+'>Botti</option></select></label></div>').join("")+'<p>Uusi peli korvaa tämän laitteen paikallispelin.</p><button class="action">Aloita uusi peli</button></form>');
 }
-function capture(form){const d=new FormData(form);for(let i=0;i<formCount;i++){if(d.has("name"+i))formSeats[i]={name:String(d.get("name"+i)),bot:d.get("bot"+i)==="1"};}}
+function capture(form){const d=new FormData(form);localRounds=Number(d.get("roundLimit"))||30;for(let i=0;i<formCount;i++){if(d.has("name"+i))formSeats[i]={name:String(d.get("name"+i)),bot:d.get("bot"+i)==="1"};}}
 function online(tab="create"){
   if(room){lobby();return;}
   const code=new URLSearchParams(location.search).get("huone")||"";
-  if(staticHost){show("online","Pelaa verkossa",'<div class="modal-content"><p>Käynnistä verkkopeli pelin kansiosta komennolla <code>npm start</code> ja avaa selaimessa <code>http://localhost:3000</code>.</p><p>Kaverit liittyvät palvelimesi osoitteessa. Samassa Wi-Fi-verkossa käytetään isännän lähiverkko-osoitetta ja porttia 3000.</p></div>');return;}
-  show("online","Pelaa verkossa",'<div class="form"><div class="tabs">'+button("create-tab","Luo huone",tab==="create"?"selected":"")+button("join-tab","Liity huoneeseen",tab==="join"?"selected":"")+'</div><form class="form" id="net-form" data-mode="'+tab+'"><label class="field">Pelaajanimi<input required name="name" maxlength="20" value="'+esc(load("kortteli.name")||"")+'" placeholder="Nimesi"></label>'+(tab==="join"?'<label class="field">Huonekoodi<input name="code" maxlength="6" minlength="6" required value="'+esc(code)+'" autocapitalize="characters" placeholder="ABC234"></label>':'<p>Jaa huonekoodi 1–3 kaverille ja aloita peli, kun kaikki ovat mukana.</p>')+'<button class="action">'+(tab==="create"?"Luo huone":"Liity peliin")+'</button><p class="error" role="status"></p></form></div>');
+  if(!networkAvailable){show("online","Pelaa verkossa",'<div class="modal-content"><p>Käynnistä verkkopeli pelin kansiosta komennolla <code>npm start</code> ja avaa selaimessa <code>http://localhost:3000</code>.</p><p>Kaverit liittyvät palvelimesi osoitteessa. Samassa Wi-Fi-verkossa käytetään isännän lähiverkko-osoitetta ja porttia 3000.</p></div>');return;}
+  show("online","Pelaa verkossa",'<div class="form"><div class="tabs">'+button("create-tab","Luo huone",tab==="create"?"selected":"")+button("join-tab","Liity huoneeseen",tab==="join"?"selected":"")+'</div><form class="form" id="net-form" data-mode="'+tab+'"><label class="field">Pelaajanimi<input required name="name" maxlength="20" value="'+esc(load("kortteli.name")||"")+'" placeholder="Nimesi"></label>'+(tab==="join"?'<label class="field">Huonekoodi<input name="code" maxlength="6" minlength="6" required value="'+esc(code)+'" autocapitalize="characters" placeholder="ABC234"></label>':roundSelect("roundLimit",20)+'<p>Jaa kutsu 1–3 kaverille. Voit sulkea välilehden ja palata samaan peliin tällä selaimella.</p>')+'<button class="action">'+(tab==="create"?"Luo huone":"Liity peliin")+'</button><p class="error" role="status"></p></form></div>');
 }
 function lobby(){
-  if(!room)return;show("lobby","Verkkohuone",'<div class="modal-content"><p>Huonekoodi</p><div class="room-code">'+esc(room.code)+'</div>'+button("copy","Kopioi kutsulinkki","secondary")+'<p>Mukana ('+room.seats.length+'/4): '+room.seats.map(esc).join(", ")+'.</p>'+(room.game?button("close","Palaa peliin"):room.you===0?button("start-room","Aloita verkkopeli","action",room.seats.length<2||busy):'<p>Isäntä aloittaa pelin.</p>')+button("leave","Palaa paikallispeliin","secondary")+'</div>');
+  if(!room)return;
+  const members=room.seats.map((name,i)=>'<div class="lobby-seat" style="--pc:'+colors[i]+'"><span class="avatar">'+art(pieces[i])+'</span><strong>'+esc(name)+'</strong><small>'+(i===room.you?"Sinä":i===0?"Isäntä":"Mukana")+'</small></div>').join("");
+  show("lobby",room.game?"Oma huone":"Kaveriaula",'<div class="modal-content"><div class="lobby-card"><span>Huonekoodi</span><strong class="room-code">'+room.code+'</strong><small>'+room.roundLimit+' kierrosta · '+room.seats.length+' / 4 pelaajaa</small></div>'+
+    (!room.game?button("copy",icon("users")+" Kopioi kutsulinkki","secondary"):"")+members+
+    (room.game?button("close","Palaa peliin"):room.you===0?button("start-room","Aloita verkkopeli","action",room.seats.length<2||busy):'<p>Isäntä aloittaa pelin, kun kaikki ovat mukana.</p>')+
+    button("leave","Poistu huoneesta","linkbtn")+'</div>');
 }
-function rules(){show("rules","Pelisäännöt",'<div class="modal-content"><h3>Kierrä Naantalia</h3><p>Jokaisella on alussa 1 500 €. Heitä kahta noppaa, liiku silmäluvun verran ja nosta 200 € ohittaessasi lähdön. Tuplilla saat uuden heiton. Kolmannet peräkkäiset tuplat vievät suoraan putkaan.</p><h3>Osta ja rakenna</h3><p>Voit ostaa vapaan kohteen laudassa näkyvällä hinnalla. Toisen omistamalla tontilla maksat vuokran. Koko väriryhmä tuplaa perusvuokran. Rakenna sen jälkeen omistuksista enintään yksi talo vuorossa ja kolme tontille. Kolmen talon jälkeen voit avata hotellin. Hotellin vuokra on kaksitoista kertaa perusvuokra.</p><h3>Tarjoa kauppaa</h3><p>Kauppa-painikkeella voit tarjota käteistä toisen tontista kerran vuorossa. Myyjä päättää hyväksyykö tarjouksen. Rakennettuja väriryhmiä ei voi myydä.</p><h3>Voita peli</h3><p>Jos käteinen ei riitä pakolliseen maksuun, menet konkurssiin. Jäljellä oleva käteinen ja tontit siirtyvät velkojalle. Viimeinen pelaaja voittaa. Kierroksen 30 jälkeen voiton ratkaisee käteisen, tonttien ja talojen yhteisarvo. Tasatulos jaetaan.</p></div>');}
+function rules(){show("rules","Pelisäännöt",'<div class="modal-content"><h3>Kierrä Naantalia</h3><p>Jokaisella on alussa 1 500 €. Heitä kahta noppaa, liiku silmäluvun verran ja nosta 200 € ohittaessasi lähdön. Tuplilla saat uuden heiton. Kolmannet peräkkäiset tuplat vievät suoraan putkaan.</p><h3>Osta ja rakenna</h3><p>Voit ostaa vapaan kohteen laudassa näkyvällä hinnalla tai laittaa sen huutokauppaan. Huutokauppa alkaa puolesta hinnasta, ja jokainen korotus on vähintään 10 €. Vetäytynyt pelaaja ei voi enää korottaa. Toisen omistamalla tontilla maksat vuokran. Koko väriryhmä tuplaa perusvuokran. Rakenna sen jälkeen omistuksista enintään yksi talo vuorossa ja kolme tontille. Kolmen talon jälkeen voit avata hotellin. Hotellin vuokra on kaksitoista kertaa perusvuokra.</p><h3>Tarjoa kauppaa</h3><p>Kauppa-painikkeella voit tarjota käteistä ja oman rakentamattoman tonttisi toisen tontista kerran vuorossa. Myyjä päättää hyväksyykö tarjouksen. Rakennettuja väriryhmiä ei voi myydä.</p><h3>Voita peli</h3><p>Jos käteinen ei riitä pakolliseen maksuun, menet konkurssiin. Jäljellä oleva käteinen ja tontit siirtyvät velkojalle. Viimeinen pelaaja voittaa. Viimeisen kierroksen jälkeen voiton ratkaisee käteisen, tonttien ja talojen yhteisarvo. Tasatulos jaetaan.</p></div>');}
 function results(){const s=state();show("results","Lopputulokset",'<div class="modal-content">'+s.players.map((p,i)=>({p,i,value:G.worth(s,i)})).sort((a,b)=>Number(a.p.out)-Number(b.p.out)||b.value-a.value).map(({p,value})=>stat(esc(p.name),p.out?"Konkurssi":cash(value))).join("")+button("new","Pelivalikko")+'</div>');}
 async function roomStart(){if(!room||busy)return;busy=true;const cred=credentials;try{const data=await request("/api/rooms/"+room.code+"/start","POST",{rev:room.rev},cred.token);if(credentials===cred){close();acceptView(data);}}catch(e){pulse(e.message);}finally{busy=false;render();void sync();}}
 document.addEventListener("change",e=>{if(e.target.form?.id==="local-form"&&e.target.name==="count"){capture(e.target.form);formCount=Number(e.target.value);localForm();}});
 document.addEventListener("submit",async e=>{
   const form=e.target;e.preventDefault();
-  if(form.id==="local-form"){capture(form);if(formSeats.slice(0,formCount).every(x=>x.bot)){pulse("Valitse vähintään yksi ihmispelaaja.");return;}clearRoom();local=G.newGame(formSeats.slice(0,formCount));save(localKey,local);close();render();return;}
+  if(form.id==="local-form"){capture(form);if(formSeats.slice(0,formCount).every(x=>x.bot)){pulse("Valitse vähintään yksi ihmispelaaja.");return;}clearRoom();local=G.newGame(formSeats.slice(0,formCount),localRounds);save(localKey,local);close();render();return;}
   const d=new FormData(form);
-  if(form.id==="offer-form"){close();await act("offer",{tile:Number(d.get("tile")),price:Number(d.get("price"))});return;}
+  if(form.id==="offer-form"){
+    const price=Number(d.get("price")),giveTile=d.get("give")===""?null:Number(d.get("give"));
+    if(price===0 && giveTile===null){pulse("Valitse vaihtotontti tai tarjoa rahaa.");return;}
+    close();await act("offer",{tile:Number(d.get("tile")),giveTile,price});return;
+  }
   if(form.id==="net-form"&&!busy){const name=G.cleanName(d.get("name"));if(!name)return;const join=form.dataset.mode==="join";
     busy=true;form.querySelector('button').disabled=true;
-    try{const data=await request("/api/rooms"+(join?"/"+encodeURIComponent(String(d.get("code")).trim().toUpperCase())+"/join":""),"POST",{name});
-      credentials={code:data.code,token:data.token};delete data.token;save(roomKey,credentials,sessionStorage);save(lastSeatKey,credentials);save("kortteli.name",name);acceptView(data);lobby();
-    }catch(error){form.querySelector(".error").textContent=error.message;}finally{busy=false;form.querySelector('button').disabled=false;render();}
+    const code=join?String(d.get("code")).trim().toUpperCase():"";
+    const pendingKey="kortteli.pending."+serverKey+"."+(join?code:"create");
+    let attempt=load(pendingKey,sessionStorage);
+    if(!attempt || attempt.name!==name || Date.now()-attempt.at>600000){
+      attempt={code:join?code:randomRoomCode(),ticket:randomTicket(),name,at:Date.now()};save(pendingKey,attempt,sessionStorage);
+    }
+    try{const data=await request("/api/rooms"+(join?"/"+encodeURIComponent(String(d.get("code")).trim().toUpperCase())+"/join":""),"POST",{name,ticket:attempt.ticket,code:attempt.code,roundLimit:Number(d.get("roundLimit"))||20});
+      save(pendingKey,null,sessionStorage);
+      credentials={code:data.code,token:data.token,server:serverKey};delete data.token;save(roomKey,credentials,sessionStorage);save(lastSeatKey,credentials);save("kortteli.name",name);window.history.replaceState(null,"",inviteUrl(data.code));acceptView(data);lobby();
+    }catch(error){if(error.status===409&&!join)save(pendingKey,null,sessionStorage);form.querySelector(".error").textContent=error.message;}finally{busy=false;form.querySelector('button').disabled=false;render();}
   }
 });
 function setCamera(on){
@@ -280,8 +319,10 @@ document.addEventListener("click",async e=>{
   if(el.dataset.tile!==undefined){tileInfo(Number(el.dataset.tile));return;}
   if(el.dataset.player!==undefined){playerInfo(Number(el.dataset.player));return;}
   const a=el.dataset.action;
-  if(["roll","buy","pass","end","accept","reject"].includes(a)){close();await act(a);return;}
+  if(["roll","buy","auction","fold","end","accept","reject"].includes(a)){close();await act(a);return;}
   switch(a){
+    case "invite":if(room)lobby();else online();break;
+    case "bid":if(state().auction)await act("bid",{price:G.minimumBid(state())});break;
     case "camera":{
       const on=!$(".board-shell").classList.contains("in-3d");
       setCamera(on);save("kortteli.camera3d",on);break;

@@ -64,3 +64,34 @@ test("existing saves keep deeds, cash, turn and pending offers on the new board"
   G.upgradeGame(s);assert.equal(s.edition,"naantali");assert.equal(s.deeds[8].owner,1);assert.equal(s.turn,0);
   G.apply(s,1,{type:"accept"});assert.equal(s.players[0].cash,1325);assert.equal(s.deeds[8].owner,0);
 });
+
+test("auction awards one deed and debits only the last bidder",()=>{
+  const s=G.newGame([{name:"A"},{name:"B"},{name:"C"}]);
+  s.players[0].pos=3;s.phase="buy";
+  G.apply(s,0,{type:"auction"});
+  assert.equal(G.actor(s),1);assert.equal(G.minimumBid(s),50);
+  assert.throws(()=>G.apply(s,0,{type:"bid",price:50}));
+  assert.throws(()=>G.apply(s,1,{type:"bid",price:1600}));
+  G.apply(s,1,{type:"bid",price:50});G.apply(s,2,{type:"bid",price:60});
+  G.apply(s,0,{type:"fold"});G.apply(s,1,{type:"fold"});
+  assert.equal(s.deeds[3].owner,2);assert.equal(s.phase,"end");
+  assert.deepEqual(s.players.map(p=>p.cash),[1500,1500,1440]);
+  assert.throws(()=>G.apply(s,1,{type:"fold"}));
+});
+test("unsold auction returns the deed to the bank",()=>{
+  const s=fresh();s.players[0].pos=3;s.phase="buy";G.apply(s,0,{type:"auction"});
+  G.apply(s,1,{type:"fold"});G.apply(s,0,{type:"fold"});
+  assert.equal(s.phase,"end");assert.equal(s.deeds[3].owner,-1);
+});
+test("accepting a land swap settles both deeds and the cash difference",()=>{
+  const s=fresh();s.deeds[3].owner=0;s.deeds[1].owner=1;
+  assert.throws(()=>G.apply(s,0,{type:"offer",tile:1,giveTile:1,price:0}));
+  G.apply(s,0,{type:"offer",tile:1,giveTile:3,price:30});
+  assert.equal(s.deeds[1].owner,1);G.apply(s,1,{type:"accept"});
+  assert.equal(s.deeds[1].owner,0);assert.equal(s.deeds[3].owner,1);
+  assert.deepEqual(s.players.map(p=>p.cash),[1470,1530]);
+});
+test("short match ends after the twelfth complete round",()=>{
+  const s=G.newGame([{name:"A"},{name:"B"}],12);s.round=12;s.turn=1;s.phase="end";
+  G.apply(s,1,{type:"end"});assert.equal(s.phase,"over");assert.deepEqual(s.winners,[0,1]);
+});
