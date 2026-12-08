@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: kortteli
+    runtime: node
+    region: frankfurt
+    plan: starter
+    rootDir: kortteli
+    buildCommand: npm test
+    startCommand: npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATA_DIR
+        value: /var/data/rooms
+    disk:
+      name: kortteli-rooms
+      mountPath: /var/data
+      sizeGB: 1

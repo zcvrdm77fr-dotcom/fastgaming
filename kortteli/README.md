@@ -34,6 +34,16 @@ Railwayssa julkaise `kortteli/` palvelun juurena ja liitä pysyvä levy polkuun 
 
 Pelivalikon vieressä oleva **3D** kallistaa laudan. Pienellä näytöllä suurennuslasi avaa vieritettävän lähikuvan. Valitse ruutu nähdäksesi sen hinnan, vuokran ja seuraavan rakennuksen tuoton.
 
+## Julkaisu Renderissä
+
+Render voi palvella sekä pelilautaa että verkkohuoneita samasta HTTPS-osoitteesta. Luo Renderissä [Blueprint](https://render.com/docs/blueprint-spec) tästä GitHub-reposta. Repon juuren `render.yaml` käyttää `kortteli/`-hakemistoa, ajaa testit ennen julkaisua ja tarkistaa palvelun tilan osoitteesta `/api/status`.
+
+Blueprint käyttää maksullista Starter-palvelua ja 1 Gt:n pysyvää levyä Frankfurtissa. Tarkista hinta Renderissä ennen palvelun luontia. Huoneet tallennetaan polkuun `/var/data/rooms`. Pidä käytössä yksi palvelinprosessi samalle tallennuskansiolle.
+
+Avaa pelilauta Renderin antamasta osoitteesta ja luo huone. Kopioi kutsulinkki ja avaa se toisella laitteella tai eri selainprofiilissa. Aloita peli ja tarkista molemmista selaimista, että nopanheitto, nappulan paikka ja seuraava vuoro näkyvät.
+
+Render-julkaisu käyttää omaa tallennuslevyä. Railwaylla luotujen huoneiden tallenteet ja vanhat kutsulinkit edellyttävät erillistä siirtoa. GitHub Pagesin versio käyttää edelleen `kortteli-api`-kenttään asetettua palvelinta.
+
 ## Pelipöydän seuraaminen
 
 Laudan yläpuolella **Satamasta kuultua** näyttää uusimman tapahtuman. **Sataman lokikirjasta** näet edelliset heitot, ostot ja maksut. Pelaajakassat pysyvät vierittäessä näytön yläreunassa. Paina pelaajan nimeä nähdäksesi, mitkä kohteet hän omistaa.
