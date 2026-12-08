@@ -1,7 +1,7 @@
 import { board, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.3.0';
 
 import { randomHex, roomCodePattern } from './browser-room.js?v=1.3.0';
-import { createPeerTransport } from './peer-transport.js?v=1.3.0';
+import { createPeerTransport } from './peer-transport.js?v=1.3.1';
 
 const byId = id => document.getElementById(id);
 const table = byId('board');
@@ -200,7 +200,14 @@ function roomForm(joining) {
   roomCode.input.spellcheck = false;
   roomCode.input.autocapitalize = 'characters';
 
-  const { form } = formWithSubmit(joining ? 'Liity huoneeseen' : 'Luo huone', async () => {
+  const label = joining ? 'Liity huoneeseen' : 'Luo huone';
+  const { form, submit } = formWithSubmit(label, async () => {
+    submit.textContent = 'Yhdistetään…';
+    try { await enterRoom(); }
+    finally { submit.textContent = label; }
+  });
+
+  async function enterRoom() {
     let target = code;
     if (joining && !code) {
       const value = roomCode.input.value.trim();
@@ -221,7 +228,8 @@ function roomForm(joining) {
     updateUrl();
     applyState(result.state);
     void connect();
-  });
+  }
+
   form.classList.add('room-form');
   form.prepend(name.row);
   if (joining && !code) form.prepend(roomCode.row);

@@ -3,8 +3,27 @@ import { GameError, requireThat } from './game.js?v=1.3.0';
 
 const peerId = code => `harbor-deed-room-v1-${code.toLowerCase()}`;
 const storageKey = code => `harbor-browser-host-${code}`;
-const openTimeout = 12_000;
+const openTimeout = 20_000;
 const maxLinks = 12;
+const peerOptions = {
+  secure: true,
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      {
+        urls: [
+          'turn:eu-0.turn.peerjs.com:3478',
+          'turn:us-0.turn.peerjs.com:3478',
+          'turn:eu-0.turn.peerjs.com:3478?transport=tcp',
+          'turn:us-0.turn.peerjs.com:3478?transport=tcp',
+        ],
+        username: 'peerjs',
+        credential: 'peerjsp',
+      },
+    ],
+    sdpSemantics: 'unified-plan',
+  },
+};
 
 let library;
 function loadPeer() {
@@ -37,7 +56,9 @@ function waitOpen(connection, broker = connection) {
       cleanup();
       const message = error?.type === 'peer-unavailable'
         ? 'Huoneen luoja ei ole paikalla. Tarkista kutsulinkki ja pidä luojan pelivälilehti auki.'
-        : 'Selainyhteyttä ei saatu. Tarkista verkkoyhteys ja kokeile uudelleen.';
+        : broker !== connection
+          ? 'Pelaajien välinen yhteys aikakatkaistiin. Tarkista, että luojan pelivälilehti on auki.'
+          : 'Pelihuoneiden välityspalveluun ei saatu yhteyttä. Kokeile uudelleen.';
       reject(new Error(message));
     }
     connection.on('open', ready);
@@ -171,7 +192,7 @@ export function createPeerTransport({ onState, onPresence, onConnection, onRemov
   async function startHost(initial, credential, epoch) {
     const Peer = await loadPeer();
     if (generation !== epoch) throw new Error('Yhteys peruttiin.');
-    const peer = new Peer(peerId(initial.code), { secure: true });
+    const peer = new Peer(peerId(initial.code), peerOptions);
     const ctx = { peer, links: new Map(), playerId: null, clock: undefined };
     ctx.room = browserRoom(initial, room => {
       saveHost(room);
@@ -205,7 +226,7 @@ export function createPeerTransport({ onState, onPresence, onConnection, onRemov
   async function startGuest(code, credential, operation, name, epoch) {
     const Peer = await loadPeer();
     if (generation !== epoch) throw new Error('Yhteys peruttiin.');
-    const peer = new Peer(`harbor-deed-player-${randomHex(12)}`, { secure: true });
+    const peer = new Peer(`harbor-deed-player-${randomHex(12)}`, peerOptions);
     const ctx = { peer, channel: null, pending: new Map(), requestId: 0, latest: null };
     context = ctx;
     peer.on('error', () => {});

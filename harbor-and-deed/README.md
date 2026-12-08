@@ -4,7 +4,7 @@ Harbor & Deed is an original property-trading browser game set in Naantali, Finl
 
 ## Pelaa selaimessa
 
-Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.3.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
+Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.3.1). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
 
 Pages-versiossa huoneen luojan selain ylläpitää pelitilaa. Pidä luojan pelivälilehti auki, ja lataa sama välilehti tarvittaessa uudelleen. Peli käyttää [PeerJS Cloudia](https://peerjs.com/server/cloud) yhteyden muodostamiseen ja WebRTC:tä pelitilan välittämiseen. Toisinaan rajoitettu verkko estää suoran selainyhteyden.
 
