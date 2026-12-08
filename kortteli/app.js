@@ -37,7 +37,7 @@ const glyphs={
 };
 function icon(k){return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(glyphs[k]||"")+'</svg>';}
 document.querySelectorAll("[data-icon]").forEach(el=>el.replaceWith(document.createRange().createContextualFragment(icon(el.dataset.icon))));
-const colors=["#ae91ff","#61d8ca","#f8b96c","#ee94c7"],pieces=["car","boat","hat","cat"], names=["Sinä","Aino","Sisu","Onni"];
+const colors=["#ae91ff","#61d8ca","#f8b96c","#ee94c7"],pieces=["car","boat","hat","cat"], names=["Sinä","Laituri-Lissu","Kippari Kalle","Torin Terttu"];
 const base=()=>G.newGame(names.map((name,i)=>({name,bot:i!==0})));
 const localKey="kortteli.local.v1",roomKey="kortteli.room.v1",lastSeatKey="kortteli.lastseat.v1";
 function load(k,store=localStorage){try{return JSON.parse(store.getItem(k));}catch{return null;}}
@@ -62,9 +62,24 @@ let formSeats=names.map((name,i)=>({name,bot:i!==0})),formCount=4,localRounds=30
 const state=()=>room?.game||local;
 const isOnline=()=>!!room;
 const mine=()=>room?room.you:G.actor(local);
-const canAct=()=>!busy && (!credentials||(room&&connected)) && !(room && !room.game) && state().phase!=="over" && !state().players[G.actor(state())].bot && (!isOnline()||mine()===G.actor(state()));
+const canAct=()=>!busy && !travel && (!credentials||(room&&connected)) && !(room && !room.game) && state().phase!=="over" && !state().players[G.actor(state())].bot && (!isOnline()||mine()===G.actor(state()));
 const pulse=msg=>{const el=$("#toast");el.textContent=msg;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),3100);};
-function beep(){if(!sound)return;try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});for(let i=0;i<2;i++){const o=ctx.createOscillator(),v=ctx.createGain(),t=ctx.currentTime+i*.06;o.type="triangle";o.frequency.value=240+i*110;v.gain.setValueAtTime(.055,t);v.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(v);v.connect(ctx.destination);o.start(t);o.stop(t+.1);}}catch{}}
+// Lyhyet puun ja kolikon äänet syntyvät selaimessa ilman äänitiedostoja.
+function boardSound(kind){
+  if(!sound)return;
+  try{
+    ctx??=new (window.AudioContext||window.webkitAudioContext)();
+    ctx.resume().catch(()=>{});
+    const notes=kind==="coins"?[985,1320]:[184,251,154];
+    notes.forEach((hz,i)=>{
+      const tone=ctx.createOscillator(),gain=ctx.createGain(),start=ctx.currentTime+i*.065;
+      tone.type=kind==="coins"?"sine":"triangle";
+      tone.frequency.setValueAtTime(hz,start);tone.frequency.exponentialRampToValueAtTime(hz*.75,start+.075);
+      gain.gain.setValueAtTime(.052,start);gain.gain.exponentialRampToValueAtTime(.001,start+.1);
+      tone.connect(gain);gain.connect(ctx.destination);tone.start(start);tone.stop(start+.11);
+    });
+  }catch{}
+}
 function button(act,label,cls="action",disabled=false){return '<button type="button" class="'+cls+'" data-action="'+act+'" '+(disabled?"disabled":"")+'>'+label+'</button>';}
 const coord=i=>i<=7?[8,8-i,"bottom"]:i<=14?[15-i,1,"left"]:i<=21?[1,i-13,"top"]:[i-20,8,"right"];
 const shortName={"Naantalin satama":"Naantalin satama","Vierasvenesatama":"Vierasvene&shy;satama","Muumimaailma":"Muumi&shy;maailma","Kiinteistövero":"Kiinteistö&shy;vero","Vanhakaupunki":"Vanha&shy;kaupunki"};
@@ -82,10 +97,12 @@ function renderBoard(){
     if(!cell){cell=document.createElement("button");cell.id="tile-"+i;cell.dataset.tile=i;root.appendChild(cell);}
     const [row,col,side]=coord(i),d=s.deeds[i],pawns=s.players.map((p,id)=>({p,id})).filter(({p})=>!p.out&&p.pos===i);
     if(waiting)pawns.length=0;
-    const focus=pawns.find(({id})=>id===s.turn);
+    const focus=pawns.find(({id})=>s.phase!=="over" && id===G.actor(s));
     cell.className=["tile",side,t.type,t.price?"hasband":"",i%7===0?"corner":"",focus?"occupied":"",t.art==="crown"?"prime":""].join(" ");
     cell.style.gridArea=row+" / "+col;cell.style.setProperty("--color",G.groups[t.group]?.[1]||"#d6ceae");cell.style.setProperty("--pc",focus?colors[focus.id]:"transparent");
     cell.setAttribute("aria-label",t.name+(t.price?", "+cash(t.price):"")+(d.owner>=0?", omistaja "+s.players[d.owner].name:"")+(pawns.length?", ruudussa "+pawns.map(({p})=>p.name).join(", "):""));
+    // Hiiri näyttää pikakortin. Kosketus ja Enter avaavat koko omistuskortin.
+    cell.title=t.price?[t.name,d.owner<0?"Pankin tontti":"Omistaja: "+s.players[d.owner].name,"Vuokra "+cash(G.rent(s,i)),G.levelName(d.houses)].join(" · "):t.name;
     const markers=d.houses?'<span class="homes" title="'+G.levelName(d.houses)+'">'+(d.houses===G.maxLevel?'★':'▪'.repeat(d.houses))+'</span>':"";
     cell.innerHTML=(t.price?'<span class="band"></span>':'')+tileArt(t)+'<span class="tile-name">'+(shortName[t.name]||t.name)+'</span>'+
       (t.price?'<span class="price">'+cash(t.price)+'</span>':i===0?'<span class="price">+200 €</span>':"")+
@@ -111,9 +128,9 @@ function turn(){
   else if(s.phase==="trade"){title="Ostotarjous";desc=esc(p.name)+" päättää kohteesta "+esc(G.board[s.offer.tile].name)+".";controls=button("review","Näytä tarjous");}
   else {
     title=me?(p.name==="Sinä" || isOnline()?"Sinun vuorosi":esc(p.name)+" heittää"):esc(p.name)+" pelaa";
-    if(s.phase==="buy"){title=esc(G.board[p.pos].name);desc="Vapaa kohde · Vuokra "+cash(G.rent(s,p.pos))+".";controls=button("buy","Osta · "+cash(G.board[p.pos].price), "action",!me||p.cash<G.board[p.pos].price)+button("auction","Huutokauppaan","secondary",!me);}
+    if(s.phase==="buy"){title=esc(G.board[p.pos].name);desc="Vapaa kohde · Vuokra "+cash(G.rent(s,p.pos))+".";controls=button("buy","Lyö kaupat lukkoon · "+cash(G.board[p.pos].price), "action",!me||p.cash<G.board[p.pos].price)+button("auction","Huutokauppaan","secondary",!me);}
     else if(s.phase==="end"){desc=message(s.notice);controls=button("end",me?(s.extraTurn?"Ota lisäheitto":"Päätä vuoro"):"Odotetaan vuoroa","action",!me);}
-    else{desc=p.jailed?"Putkavuoro. Vapaudut vuoron lopussa.":me?(s.doubles?"Heitit tuplat! Heitä uudelleen.":"Heitä noppia ja kierrä Naantalia."):"Odotetaan pelaajan heittoa.";controls=button("roll",icon("dice")+(p.jailed?" Vapaudu putkasta":" Heitä noppia"),"action",!me);}
+    else{desc=p.jailed?"Putkavuoro. Vapaudut vuoron lopussa.":me?(s.doubles?"Heitit tuplat! Heitä uudelleen.":"Nopat pöytään. Mihin tänään päädytään?"):"Nopat ovat vielä heittäjällä.";controls=button("roll",icon("dice")+(p.jailed?" Vapaudu putkasta":" Heitä noppia"),"action",!me);}
   }
   const dice=s.dice||[3,5];
   const round='<span class="round">Kierros <b>'+(waiting?1:s.round)+'</b> / '+(waiting?room.roundLimit:(s.roundLimit||G.rounds))+'</span>';
@@ -137,7 +154,7 @@ const history=items=>'<ul class="history">'+items.map(msg=>'<li>'+message(msg)+'
 let previousMove=null, travel=null;
 function animateMove(){
   const s=state(), move=s.lastRoll;
-  const scope=room?.code||"local";
+  const scope=room?.code||local;
   const current={scope,id:move?.id||0};
   const fresh=previousMove?.scope===scope && move && current.id>previousMove.id;
   if((fresh||previousMove?.id!==current.id||previousMove?.scope!==scope) && travel)travel.cancel();
@@ -157,18 +174,109 @@ function animateMove(){
     return {transform:"translate("+x+"px,"+y+"px)"};
   });
   root.dataset.traveler=String(move.who);
-  const animation=piece.animate(frames,{duration:Math.min(850,120+route.length*48),easing:"ease-in-out",fill:"forwards"});
+  // Nappula viipyy hetken jokaisessa ruudussa, myös kulman kohdalla.
+  const steps=frames.flatMap(frame=>[frame,frame]);
+  const animation=piece.animate(steps,{duration:240+route.length*120,delay:260,fill:"both"});
+  boardSound("dice");
   travel=animation;
   animation.onfinish=animation.oncancel=()=>{
     piece.remove();
-    if(travel===animation){delete root.dataset.traveler;travel=null;}
+    if(travel===animation){delete root.dataset.traveler;travel=null;turn();scheduleBot();}
   };
-  $("#turn").classList.remove("rolling");void $("#turn").offsetWidth;$("#turn").classList.add("rolling");
+  turn();
+  $("#turn").classList.add("rolling");
+  setTimeout(()=>$("#turn").classList.remove("rolling"),520);
+}
+// Täydennä palvelimen tapahtumat kuljetulla reitillä. Sama tilanne voi tulla
+// kahdesti (oma siirto ja huonepäivitys), joten vertaa lokien yhteistä osuutta.
+let journal={scope:null,raw:[],lines:[],roll:0,round:0};
+const harborNotes=["Torikahvit ehtii vielä hakea.","Lokki päivystää jo torin jäätelökioskilla.","Ukko-Pekan pilli kuuluu yli lahden."];
+function updateJournal(s,scope){
+  if(journal.scope!==scope)journal={scope,raw:[],lines:[],roll:0,round:0};
+  if(!s)return;
+  const old=journal.raw,raw=s.log;
+  let shared=Math.min(raw.length,old.length);
+  while(shared && !raw.slice(-shared).every((line,i)=>line===old[i]))shared--;
+  const fresh=raw.slice(0,raw.length-shared);
+  if(!fresh.length && raw.length===old.length && s.round===journal.round)return;
+  const lines=fresh.slice(),move=s.lastRoll;
+  if(move && move.id!==journal.roll){
+    const rollIndex=lines.findIndex(line=>line.includes(" heitti "));
+    if(rollIndex>=0){
+      const route=G.board[move.from].name+" → "+G.board[move.to].name;
+      lines[rollIndex]+=" "+route+" ("+move.steps+" askelta).";
+    }
+  }
+  // Kortin sutkaus riippuu heitosta, joten myös kaveri kuulee saman jutun.
+  const card=lines.findIndex(line=>line.startsWith("Sattuma:"));
+  if(card>=0 && move && s.dice){
+    const voices=["Torimyyjä huikkaa: ”Tasan ei käy torikauppa!”","Laiturilta kuuluu: ”Pistä sekin tilikirjaan.”","Kahvijonossa kuiskataan: ”Säästä kuitti!”"];
+    lines[card]+=" "+voices[(move.id+s.dice[0])%voices.length];
+  }
+  if(journal.round>0 && s.round>journal.round)
+    lines.unshift("Kierros "+s.round+" alkaa. "+harborNotes[(s.round+(move?.to||0))%harborNotes.length]);
+  journal.lines=[...lines,...(shared?journal.lines:[])].slice(0,72);
+  if(old.length && lines.length)pulsePlain(lines[0]);
+  journal.raw=raw.slice();journal.round=s.round;journal.roll=move?.id||0;
+}
+function pulsePlain(line){
+  const node=document.createElement("span");node.innerHTML=message(line);pulse(node.textContent);
+}
+let accountScope=null;
+function updateAccounts(s,scope){
+  const bar=$("#accounts");
+  if(scope!==accountScope){bar.replaceChildren();accountScope=scope;}
+  bar.hidden=!s;
+  if(!s)return;
+  s.players.forEach((p,id)=>{
+    let seat=bar.children[id];
+    if(!seat){
+      seat=document.createElement("button");seat.dataset.player=id;
+      seat.innerHTML='<span class="account-name"></span><strong></strong><small></small><em aria-hidden="true"></em>';
+      seat.style.setProperty("--pc",colors[id]);bar.append(seat);
+    }
+    const balance=seat.querySelector("strong"),delta=seat.querySelector("em"),owned=G.holdings(s,id).length;
+    seat.querySelector("span").textContent=p.name;
+    const assets=seat.querySelector("small");
+    if(seat.dataset.owned!==String(owned)){
+      if(seat.dataset.owned!==undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        assets.animate([{color:"#ffd080",translate:"0 -3px"},{color:"#dcdfce",translate:"0 0"}],{duration:700});
+      assets.textContent=owned+(owned===1?" kohde":" kohdetta");seat.dataset.owned=owned;
+    }
+    seat.classList.toggle("on-watch",!p.out && s.phase!=="over" && G.actor(s)===id);
+    seat.setAttribute("aria-label",p.name+", "+cash(p.cash)+", kohteita "+owned+(seat.classList.contains("on-watch")?", vuorossa":""));
+    if(seat.dataset.cash===String(p.cash))return;
+    const before=Number(seat.dataset.cash);seat.dataset.cash=p.cash;
+    cancelAnimationFrame(seat.cashFrame);
+    balance.textContent=cash(p.cash);delta.textContent="";
+    if(!Number.isFinite(before))return;
+    const change=p.cash-before;
+    if(change>0)boardSound("coins");
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    const start=performance.now();
+    function count(time){
+      const progress=Math.min(1,(time-start)/680);
+      balance.textContent=cash(Math.round(before+change*progress));
+      if(progress<1)seat.cashFrame=requestAnimationFrame(count);
+    }
+    seat.cashFrame=requestAnimationFrame(count);
+    delta.textContent=(change>0?"+":"−")+cash(Math.abs(change));
+    delta.animate([{opacity:1,transform:"translateY(4px)"},{opacity:1,offset:.7},{opacity:0,transform:"translateY(-8px)"}],{duration:1450});
+  });
 }
 function render(){
   renderBoard();turn();roster();animateMove();const s=state();
-  $("#log").innerHTML='<div class="panel-heading"><h2 class="panel-title">'+icon("history")+' Peliloki</h2>'+button("log","Näytä kaikki","linkbtn")+'</div>'+history(s.log.slice(0,3));
-  if(room&&!room.game)$("#log").innerHTML='<h2>Peliloki</h2>'+history(["Odotetaan pelin aloitusta."]);
+  const waiting=room&&!room.game,scope=room?room.code:local;
+  updateAccounts(waiting?null:s,scope);updateJournal(waiting?null:s,scope);
+  const items=waiting?["Kaverit kokoontuvat vielä laituriin."]:journal.lines;
+  const latest=message(items[0]||"Nopat odottavat heittäjää.");
+  if($("#latest").innerHTML!==latest)$("#latest").innerHTML=latest;
+  const log=$("#log");
+  if(log.dataset.entries!==JSON.stringify(items)){
+    log.dataset.entries=JSON.stringify(items);
+    log.innerHTML='<div class="panel-heading"><h2 class="panel-title">'+icon("history")+' Sataman lokikirja</h2>'+(!waiting?button("log","Avaa lokikirja","linkbtn"):"")+'</div>'+history(items.slice(0,12));
+    if(modal==="log")show("log","Sataman lokikirja",history(items));
+  }
   $("#mode-label").textContent=room?"VERKKOPELI · "+room.code+(connected?"":" · YHTEYS KATKENNUT"):"PAIKALLINEN PELI";
   $("#audio").innerHTML=icon(sound?"volume":"mute");$("#audio").setAttribute("aria-label",sound?"Mykistä äänet":"Ota äänet käyttöön");$("#audio").setAttribute("aria-pressed",String(sound));
   if(modal==="lobby"&&room)lobby();
@@ -178,7 +286,7 @@ function render(){
 }
 function scheduleBot(){
   clearTimeout(botTimer);
-  if(credentials||room||busy||$("#dialog").open||local.phase==="over"||!local.players[G.actor(local)].bot)return;
+  if(credentials||room||busy||travel||$("#dialog").open||local.phase==="over"||!local.players[G.actor(local)].bot)return;
   botTimer=setTimeout(()=>{if(!room){G.apply(local,G.actor(local),G.botAction(local));save(localKey,local);render();}},780);
 }
 async function request(url,method="GET",payload,token){
@@ -211,7 +319,7 @@ async function act(type,extra={}){
   try{
     if(room){busy=true;const data=await request("/api/rooms/"+room.code+"/act","POST",{rev:room.rev,action},credentials.token);if(credentials===expected)acceptView(data);}
     else{G.apply(local,G.actor(local),action);save(localKey,local);}
-    if(type==="roll")beep();
+
   }catch(e){pulse(e.message);}finally{busy=false;render();if(room)void sync();}
 }
 function show(id,title,html){modal=id;clearTimeout(botTimer);$("#modal-title").textContent=title;$("#modal-body").innerHTML=html;const d=$("#dialog");if(!d.open)d.showModal();}
@@ -236,7 +344,7 @@ function tileInfo(i){
     if(t.art==="crown")body+='<p>Viluluoto on Naantalin kierroksen arvokkain tontti. Hotellilla sen vuokra nousee 576 euroon.</p>';
   }else body='<div class="special-art">'+tileArt(t)+'</div><p>'+extraText[t.type]+(t.type==="tax"?" Maksu on "+cash(i===12?100:150)+".":"")+'</p>';
   show("tile",t.price?"Omistuskortti":t.name,'<div class="modal-content">'+body+
-    (buy?button("buy","Osta · "+cash(t.price),"action",s.players[s.turn].cash<t.price):"")+(build?button("build",(d.houses===3?"Avaa hotelli":"Rakenna talo")+" · "+cash(G.buildCost(i))):"")+'</div>');
+    (buy?button("buy","Lyö kaupat lukkoon · "+cash(t.price),"action",s.players[s.turn].cash<t.price):"")+(build?button("build",(d.houses===3?"Avaa hotelli":"Rakenna talo")+" · "+cash(G.buildCost(i))):"")+'</div>');
 }
 function playerInfo(i){
   const s=state();activeId=i;const p=s.players[i],owned=G.holdings(s,i);
@@ -340,10 +448,10 @@ document.addEventListener("click",async e=>{
       break;
     }
     case "board":close();$("#board").scrollIntoView({block:"nearest"});break;
-    case "sound":sound=!sound;save("kortteli.sound",sound);if(sound)beep();render();break;
+    case "sound":sound=!sound;save("kortteli.sound",sound);if(sound)boardSound("coins");render();break;
     case "close":close();break;case "rules":rules();break;case "new":menu();break;case "localform":localForm();break;
     case "online":case "create-tab":online("create");break;case "join-tab":online("join");break;case "lobby":lobby();break;case "start-room":await roomStart();break;
-    case "log":show("log","Peliloki",history(state().log));break;case "assets":playerInfo(room?room.you:state().turn);break;
+    case "log":show("log","Sataman lokikirja",history(journal.lines));break;case "assets":playerInfo(room?room.you:state().turn);break;
     case "trade":tradeForm();break;case "review":review();break;case "results":results();break;
     case "build":{const id=activeId;close();await act("build",{tile:id});break;}
     case "leave":show("leave","Palaa paikallispeliin",'<div class="modal-content"><p>Jos peli on käynnissä, luovutat ja omistuksesi palautuvat pankille. Muut pelaajat voivat jatkaa.</p>'+button("confirm-leave","Poistu huoneesta")+button("lobby","Peruuta","secondary")+'</div>');break;

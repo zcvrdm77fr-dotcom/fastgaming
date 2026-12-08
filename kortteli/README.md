@@ -34,6 +34,12 @@ Railwayssa julkaise `kortteli/` palvelun juurena ja liitä pysyvä levy polkuun 
 
 Pelivalikon vieressä oleva **3D** kallistaa laudan. Pienellä näytöllä suurennuslasi avaa vieritettävän lähikuvan. Valitse ruutu nähdäksesi sen hinnan, vuokran ja seuraavan rakennuksen tuoton.
 
+## Pelipöydän seuraaminen
+
+Laudan yläpuolella **Satamasta kuultua** näyttää uusimman tapahtuman. **Sataman lokikirjasta** näet edelliset heitot, ostot ja maksut. Pelaajakassat pysyvät vierittäessä näytön yläreunassa. Paina pelaajan nimeä nähdäksesi, mitkä kohteet hän omistaa.
+
+Vie hiiri tontin päälle tarkistaaksesi vuokran tai napauta ruutua avataksesi omistuskortin. Yläpalkin kaiuttimesta saat nopille ja kolikoille äänet. Jos laitteessa on käytössä vähennetty liike, nappulat ja saldot päivittyvät suoraan.
+
 ## Säännöt lyhyesti
 
 - Jokainen aloittaa 1 500 eurolla. Heitä kahta noppaa. Tuplilla heität uudelleen, mutta kolmannet peräkkäiset tuplat vievät putkaan. Saat 200 € kierroksesta ja voit ostaa vapaan tontin, jolle saavut.
