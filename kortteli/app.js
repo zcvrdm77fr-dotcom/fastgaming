@@ -137,11 +137,18 @@ function turn(){
     else if(s.phase==="end"){desc=message(s.notice);controls=button("end",me?(s.extraTurn?"Ota lisäheitto":"Päätä vuoro"):"Odotetaan vuoroa","action",!me);}
     else{desc=p.jailed?"Putkavuoro. Vapaudut vuoron lopussa.":me?(s.doubles?"Heitit tuplat! Heitä uudelleen.":"Nopat pöytään. Mihin tänään päädytään?"):"Nopat ovat vielä heittäjällä.";controls=button("roll",icon("dice")+(p.jailed?" Vapaudu putkasta":" Heitä noppia"),"action",!me);}
   }
-  const dice=travel?.dice||s.dice||[3,5];
+  const dice=travel?.dice||s.dice||[3,5],tray=$("#board-dice");
+  // Keep the dice mounted during movement so each hop doesn't restart the toss.
+  const faces=dice.join(",");
+  if(tray.dataset.faces!==faces){
+    tray.dataset.faces=faces;tray.innerHTML=die(dice[0])+die(dice[1]);
+  }
+  tray.hidden=!!waiting;tray.disabled=!(me && s.phase==="roll" && !p.jailed);
+  tray.setAttribute("aria-label",!tray.disabled?"Heitä nopat laudalla":s.dice?"Nopat: "+dice.join(" ja "):"Nopat");
   const round='<span class="round">Kierros <b>'+(waiting?1:s.round)+'</b> / '+(waiting?room.roundLimit:(s.roundLimit||G.rounds))+'</span>';
   const badge=waiting?"Odotushuone":s.phase==="over"?"Peli päättyi":"Pelivuoro";
   $("#turn").innerHTML='<div class="panel-heading"><div class="eyebrow"><span class="live-dot"></span>'+badge+'</div>'+round+'</div>'+
-    '<div class="turn-middle"><div class="turn-copy"><h2>'+title+'</h2><p class="desc">'+desc+'</p></div><div class="rollrow" '+(s.dice?'aria-label="Viimeisin heitto"':'aria-hidden="true"')+'>'+die(dice[0])+die(dice[1])+'</div></div>'+controls;
+    '<div class="turn-middle"><div class="turn-copy"><h2>'+title+'</h2><p class="desc">'+desc+'</p></div></div>' +controls;
 }
 function roster(){
   if(room&&!room.game){
@@ -172,7 +179,7 @@ function endWalk(){
   if(!travel)return;
   clearTimeout(travel.timer);travel=null;
   $("#walk-note").hidden=true;
-  $("#turn").classList.remove("rolling");
+  $("#board-dice").classList.remove("rolling");
 }
 function paintWalk(){
   const walk=travel,tile=walk.route[walk.step],landed=walk.step===walk.route.length-1;
@@ -204,7 +211,7 @@ function paintWalk(){
   }
   walk.timer=setTimeout(()=>{
     if(travel!==walk)return;
-    $("#turn").classList.remove("rolling");
+    $("#board-dice").classList.remove("rolling");
     if(!landed){walk.step++;paintWalk();return;}
     endWalk();render();
     const next=queuedView;queuedView=null;
@@ -221,7 +228,7 @@ function animateMove(){
   const route=Array.from({length:move.steps+1},(_,n)=>(move.from+n)%G.board.length);
   if(route.at(-1)!==move.to)route.push(move.to);
   travel={route,step:0,tile:move.from,steps:move.steps,who:move.who,name:s.players[move.who].name,dice:s.dice.slice()};
-  boardSound("dice");paintWalk();$("#turn").classList.add("rolling");
+  boardSound("dice");paintWalk();$("#board-dice").classList.add("rolling");
   // On a phone the roll button sits below the board. Bring the walk into view.
   const board=$(".board-viewport"),bounds=board.getBoundingClientRect();
   if(innerWidth<=780 && (bounds.bottom<innerHeight*.45 || bounds.top>innerHeight*.7) && !$("#dialog").open)
