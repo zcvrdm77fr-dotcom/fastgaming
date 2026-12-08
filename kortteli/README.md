@@ -38,6 +38,8 @@ Pelivalikon vieressä oleva **3D** kallistaa laudan. Pienellä näytöllä suure
 
 Laudan yläpuolella **Satamasta kuultua** näyttää uusimman tapahtuman. **Sataman lokikirjasta** näet edelliset heitot, ostot ja maksut. Pelaajakassat pysyvät vierittäessä näytön yläreunassa. Paina pelaajan nimeä nähdäksesi, mitkä kohteet hän omistaa.
 
+Säädä nappuloiden liikkumisnopeutta kohdasta **Pelivalikko → Asetukset**. Oletus on **Reipas**, ja valinta tallentuu tähän selaimeen myös verkkopeliä varten.
+
 Vie hiiri tontin päälle tarkistaaksesi vuokran tai napauta ruutua avataksesi omistuskortin. Yläpalkin kaiuttimesta saat nopille ja kolikoille äänet. Jos laitteessa on käytössä vähennetty liike, nappulat ja saldot päivittyvät suoraan.
 
 ## Säännöt lyhyesti

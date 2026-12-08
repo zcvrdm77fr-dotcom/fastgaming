@@ -76,3 +76,7 @@ header{background:#122c2a;border-bottom:3px double #b29d6e}
 #walk-note strong,#walk-note small{display:block}
 #walk-note strong{font:italic 800 clamp(18px,3.8cqw,38px)/1.1 var(--display)}
 #walk-note small{margin-top:3px;font:600 clamp(11px,1.8cqw,17px)/1.3 system-ui}
+
+#walk-pace{width:100%;margin:0;min-height:32px;accent-color:var(--mint);cursor:pointer}
+#pace-label{font:italic 800 24px/1.1 var(--display);color:var(--mint)}
+.pace-ends{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:-8px}

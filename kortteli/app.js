@@ -154,10 +154,17 @@ function roster(){
     return '<button class="player '+(current?"current ":"")+(p.out?"out":"")+'" data-player="'+i+'" style="--pc:'+colors[i]+'"><span class="avatar" style="--pc:'+colors[i]+'">'+art(pieces[i])+'</span><span><span class="player-name">'+esc(p.name)+'</span><span class="player-sub">'+(p.out?"Konkurssissa":current?"Vuorossa":p.bot?"Botti":room?.you===i?"Sinä":"Pelaaja")+' · '+count+(count===1?' kohde':' kohdetta')+'</span></span><span class="money">'+cash(p.cash)+'</span></button>';
   }).join("")+'</div><div class="management">'+button("assets",icon("home")+" Omistukset","linkbtn")+button("trade",icon("trade")+" Kauppa","linkbtn")+'</div>';
 }
-function message(text){return esc(text).replace(/^Sinä heitti /,"Heitit ").replace(/^Sinä osti /,"Ostit ").replace(/^Sinä tarjoaa /,"Tarjoat ").replace(/^Sinä saapui /,"Saavuit ").replace(/^Sinä maksaa /,"Maksat ").replace(/^Sinä jätti /,"Jätit ").replace(/^Sinä joutui /,"Jouduit ").replace(/^Sinä vapautui /,"Vapauduit ").replace(/^Sinä rakensi /,"Rakensit ").replace(/^Sinä avasi /,"Avasit ").replace(/^Sinä ohitti /,"Ohitit ").replace(/^Ohitit lähdön ja sai/,"Ohitit lähdön ja sait").replaceAll("Sinä saa ","Saat ").replaceAll("Sinä maksaa ","Maksat ").replaceAll("pelaajalle Sinä","sinulle");}
+function message(text){return esc(text).replace(/ heitti ([1-6]) \+ ([1-6])(?=[ .])/," heitti $1 ja $2").replace(/^Sinä heitti /,"Heitit ").replace(/^Sinä osti /,"Ostit ").replace(/^Sinä tarjoaa /,"Tarjoat ").replace(/^Sinä saapui /,"Saavuit ").replace(/^Sinä maksaa /,"Maksat ").replace(/^Sinä jätti /,"Jätit ").replace(/^Sinä joutui /,"Jouduit ").replace(/^Sinä vapautui /,"Vapauduit ").replace(/^Sinä rakensi /,"Rakensit ").replace(/^Sinä avasi /,"Avasit ").replace(/^Sinä ohitti /,"Ohitit ").replace(/^Ohitit lähdön ja sai/,"Ohitit lähdön ja sait").replaceAll("Sinä saa ","Saat ").replaceAll("Sinä maksaa ","Maksat ").replaceAll("pelaajalle Sinä","sinulle");}
 const history=items=>'<ul class="history">'+items.map(msg=>'<li>'+message(msg)+'</li>').join("")+'</ul>';
 let previousMove=null,travel=null,queuedView=null;
-const rollReadingTime=850,stepTime=490,landingTime=1400;
+// Nopeus on selainkohtainen. Huoneen palvelin ratkaisee siirrot kaikille samoilla säännöillä.
+const paces=[
+  {label:"Hidas",step:700}, {label:"Rauhallinen",step:490}, {label:"Reipas",step:270},
+  {label:"Nopea",step:180}, {label:"Pikavauhti",step:110}
+];
+const paceKey="kortteli.walkPace";
+const savedPace=load(paceKey);
+let paceIndex=Number.isInteger(savedPace) && paces[savedPace] ? savedPace : 2;
 
 // The server resolves a roll immediately. Show the walk before revealing its
 // consequences and keep later room revisions in order while the pawn is moving.
@@ -171,25 +178,23 @@ function paintWalk(){
   const walk=travel,tile=walk.route[walk.step],landed=walk.step===walk.route.length-1;
   walk.tile=tile;
   const place=G.board[tile].name;
-  if(walk.step===0){
-    walk.heading=walk.name+" · "+walk.dice.join(" + ")+" = "+walk.dice.reduce((a,b)=>a+b,0);
-    walk.caption=walk.steps?place+" · "+walk.steps+" askelta edessä":"Kolmannet tuplat · suoraan putkaan";
-  }else{
-    walk.heading=place;
-    walk.caption=walk.step>walk.steps?(tile===7?"Siirto putkaan":"Siirto lähtöön"):
-      walk.name+" · Askel "+walk.step+" / "+walk.steps;
-    if(landed)walk.caption+=" · Perillä";
-  }
+  const stepTime=paces[paceIndex].step;
+  walk.heading=place;
+  walk.caption=walk.name;
+  if(!walk.steps)walk.caption="Kolmannet tuplat · suoraan putkaan";
+  else if(walk.step>walk.steps)walk.caption=tile===7?"Siirto putkaan":"Siirto lähtöön";
+  else if(landed)walk.caption+=" · Perillä";
   renderBoard();turn();
   const note=$("#walk-note");
-  note.hidden=false;note.style.setProperty("--walker",colors[walk.who]);
+  note.hidden=!landed;note.style.setProperty("--walker",colors[walk.who]);
   note.querySelector("strong").textContent=walk.heading;
   note.querySelector("small").textContent=walk.caption;
-  if(walk.step===0 || landed)$("#latest").textContent=walk.heading+" · "+walk.caption;
+  if(walk.step===0)$("#latest").textContent=walk.name==="Sinä"?"Heitit nopat.":walk.name+" heitti nopat.";
+  if(landed)$("#latest").textContent=walk.heading+" · "+walk.caption;
   const cell=document.getElementById("tile-"+tile);
   if(walk.step>0){
     const piece=cell.querySelector('[data-pawn="'+walk.who+'"]');
-    piece?.animate([{transform:"translateY(0)"},{transform:"translateY(-21%) rotate(-5deg)",offset:.35},{transform:"translateY(0)"}],{duration:245});
+    piece?.animate([{transform:"translateY(0)"},{transform:"translateY(-21%) rotate(-5deg)",offset:.35},{transform:"translateY(0)"}],{duration:Math.min(245,stepTime*.72)});
     const viewport=$(".board-viewport");
     if(viewport.classList.contains("zoomed")){
       const r=cell.getBoundingClientRect(),v=viewport.getBoundingClientRect();
@@ -204,7 +209,7 @@ function paintWalk(){
     endWalk();render();
     const next=queuedView;queuedView=null;
     if(next && room?.code===next.code)acceptView(next);
-  },landed?landingTime:walk.step===0?rollReadingTime:stepTime);
+  },landed?Math.max(450,stepTime*2.85):walk.step===0?Math.max(250,stepTime*1.7):stepTime);
 }
 function animateMove(){
   const s=state(),move=s.lastRoll,scope=room?.code||local;
@@ -239,7 +244,7 @@ function updateJournal(s,scope){
     const rollIndex=lines.findIndex(line=>line.includes(" heitti "));
     if(rollIndex>=0){
       const route=G.board[move.from].name+" → "+G.board[move.to].name;
-      lines[rollIndex]+=" "+route+" ("+move.steps+" askelta).";
+      lines[rollIndex]+=" "+route+".";
     }
   }
   // Kortin sutkaus riippuu heitosta, joten myös kaveri kuulee saman jutun.
@@ -408,8 +413,22 @@ function review(){
 }
 function menu(){
   const option=(act,ic,title,detail)=>'<button data-action="'+act+'" class="menu-option">'+icon(ic)+'<span><strong>'+title+'</strong><small>'+detail+'</small></span></button>';
-  show("menu","Pelivalikko",'<div class="modal-content">'+(!credentials?option("localform","dice","Uusi paikallispeli","2–4 ihmistä tai bottia samalla laitteella"):"")+option(room?"lobby":"online","room",room?"Oma verkkohuone":"Pelaa verkossa",room?"Huonekoodi "+esc(room.code):"Luo huone tai liity kaverin koodilla")+(credentials?option("leave","power","Palaa paikallispeliin","Sulje verkkopeli tällä laitteella"):"")+'</div>');
+  show("menu","Pelivalikko",'<div class="modal-content">'+(!credentials?option("localform","dice","Uusi paikallispeli","2–4 ihmistä tai bottia samalla laitteella"):"")+option(room?"lobby":"online","room",room?"Oma verkkohuone":"Pelaa verkossa",room?"Huonekoodi "+esc(room.code):"Luo huone tai liity kaverin koodilla")+option("settings","sliders","Asetukset","Nappuloiden liikkumisnopeus")+(credentials?option("leave","power","Palaa paikallispeliin","Sulje verkkopeli tällä laitteella"):"")+'</div>');
 }
+function settings(){
+  const label=paces[paceIndex].label;
+  show("settings","Asetukset",'<div class="modal-content"><label for="walk-pace">Nappuloiden liikkumisnopeus</label>'+
+    '<output id="pace-label" for="walk-pace">'+label+'</output>'+
+    '<input id="walk-pace" type="range" min="0" max="'+(paces.length-1)+'" step="1" value="'+paceIndex+'" aria-valuetext="'+label+'">'+
+    '<div class="pace-ends"><span>Hidas</span><span>Pikavauhti</span></div>'+button("close","Valmis")+'</div>');
+}
+document.addEventListener("input",e=>{
+  if(e.target.id!=="walk-pace")return;
+  paceIndex=e.target.valueAsNumber;
+  const label=paces[paceIndex].label;
+  $("#pace-label").value=label;e.target.setAttribute("aria-valuetext",label);
+  save(paceKey,paceIndex);
+});
 function localForm(){
   show("localform","Uusi paikallispeli",'<form id="local-form" class="form"><label class="field">Pelaajien määrä<select name="count">'+[2,3,4].map(n=>'<option '+(n===formCount?"selected":"")+'>'+n+'</option>').join("")+'</select></label>'+
     roundSelect("roundLimit",localRounds)+Array.from({length:formCount},(_,i)=>'<div class="cols"><label class="field">Pelaaja '+(i+1)+'<input name="name'+i+'" maxlength="20" required value="'+esc(formSeats[i].name)+'"></label><label class="field">Ohjaus<select name="bot'+i+'"><option value="0">Ihminen</option><option value="1" '+(formSeats[i].bot?"selected":"")+'>Botti</option></select></label></div>').join("")+'<p>Uusi peli korvaa tämän laitteen paikallispelin.</p><button class="action">Aloita uusi peli</button></form>');
@@ -490,7 +509,7 @@ document.addEventListener("click",async e=>{
     }
     case "board":close();$("#board").scrollIntoView({block:"nearest"});break;
     case "sound":sound=!sound;save("kortteli.sound",sound);if(sound)boardSound("coins");render();break;
-    case "close":close();break;case "rules":rules();break;case "new":menu();break;case "localform":localForm();break;
+    case "close":close();break;case "rules":rules();break;case "new":menu();break;case "localform":localForm();break;case "settings":settings();break;
     case "online":case "create-tab":online("create");break;case "join-tab":online("join");break;case "lobby":lobby();break;case "start-room":await roomStart();break;
     case "log":show("log","Sataman lokikirja",history(journal.lines));break;case "assets":playerInfo(room?room.you:state().turn);break;
     case "trade":tradeForm();break;case "review":review();break;case "results":results();break;
