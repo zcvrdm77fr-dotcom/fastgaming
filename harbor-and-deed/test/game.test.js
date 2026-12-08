@@ -1,0 +1,192 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { board, groupTiles, jailIndex } from '../public/board.js';
+import { applyAction, expireDecision, joinRoom, makePlayer, makeRoom, rentFor } from '../server/game.js';
+
+function setup(...names) {
+  const players = names.map((name, seat) => makePlayer(name, `hash-${seat}`, seat));
+  const game = makeRoom('A1B2C3D4E5F6', players[0], 1000);
+  for (const player of players.slice(1)) joinRoom(game, player);
+  const click = (player, type, details, dice) =>
+    applyAction(game, player.id, { type, ...details }, 2000, dice ? () => dice : undefined);
+  click(players[0], 'start');
+  return { game, players, click };
+}
+
+const deed = owner => ({ owner: owner.id, level: 0, mortgaged: false });
+
+test('board is square and all named properties follow the requested valuation order', () => {
+  const propertyNames = board.filter(tile => tile.type === 'property').map(tile => tile.name);
+  assert.deepEqual(propertyNames, [
+    'Ruona', 'Karvetti', 'Naantalin lukio', 'Jusan talo', 'Nuhjala',
+    'Hollit', 'Konditit', 'Ukko Pekka', 'Soininen', 'Pasin talo', 'Luonnonmaa',
+    'Ravintola Trapp', 'Pizzeria 450', 'Merisali', 'Kultaranta',
+    'Kultarannan puutarha', 'Porhonkallio', 'Presidentin kesäasunto', 'Rompan talo',
+  ]);
+  assert.equal(board.length, 36);
+  assert.deepEqual([0, 9, 18, 27].map(index => board[index].type), ['start', 'jail', 'rest', 'goToJail']);
+  assert.deepEqual(board.filter(tile => tile.type === 'transport').map(tile => tile.name),
+    ['Föli-bussi 6 & 7', 'Höyrylaiva s/s Ukkopekka', 'Moomin train', 'Luonnonmaan silta']);
+  assert.deepEqual(board.filter(tile => tile.type === 'utility').map(tile => tile.name),
+    ['Naantalin Satama', 'Naantalin Energia']);
+});
+
+test('passing START credits salary, landing creates a purchase, and doubles preserve the turn', () => {
+  const { game, players: [ada, ben], click } = setup('Ada', 'Ben');
+  ada.position = 35;
+  click(ada, 'roll', {}, [2, 2]);
+  assert.equal(ada.position, 3);
+  assert.equal(ada.cash, 1700);
+  assert.equal(game.phase, 'purchase');
+  click(ada, 'buy');
+  assert.equal(game.assets[3].owner, ada.id);
+  assert.equal(ada.cash, 1640);
+  assert.equal(game.phase, 'roll');
+  assert.throws(() => click(ben, 'roll'), /not your turn/);
+});
+
+test('building, hotel conversion, even selling and mortgage redemption use the group rules', () => {
+  const { game, players: [ada], click } = setup('Ada', 'Ben');
+  const [ruona, karvetti] = groupTiles.brown;
+  game.assets[ruona.id] = deed(ada);
+  assert.throws(() => click(ada, 'build', { tileId: ruona.id }), /entire unmortgaged/);
+  game.assets[karvetti.id] = deed(ada);
+  assert.equal(rentFor(game, ruona, 7), 4);
+  click(ada, 'build', { tileId: ruona.id });
+  assert.throws(() => click(ada, 'build', { tileId: ruona.id }), /evenly/);
+  assert.throws(() => click(ada, 'mortgage', { tileId: karvetti.id }), /all improvements/);
+  click(ada, 'build', { tileId: karvetti.id });
+  for (let level = 2; level <= 5; level++) {
+    click(ada, 'build', { tileId: ruona.id });
+    click(ada, 'build', { tileId: karvetti.id });
+  }
+  assert.equal(game.assets[ruona.id].level, 5);
+  assert.equal(rentFor(game, ruona, 7), 250);
+  click(ada, 'sellBuilding', { tileId: karvetti.id });
+  assert.throws(() => click(ada, 'sellBuilding', { tileId: karvetti.id }), /evenly/);
+  click(ada, 'sellBuilding', { tileId: ruona.id });
+  for (let level = 4; level > 0; level--) {
+    click(ada, 'sellBuilding', { tileId: ruona.id });
+    click(ada, 'sellBuilding', { tileId: karvetti.id });
+  }
+  click(ada, 'mortgage', { tileId: ruona.id });
+  assert.equal(ada.cash, 1280);
+  assert.equal(rentFor(game, ruona, 7), 0);
+  click(ada, 'unmortgage', { tileId: ruona.id });
+  assert.equal(ada.cash, 1247);
+});
+
+test('auction serializes bids, removes passed bidders, and charges the winner only', () => {
+  const { game, players: [ada, ben, carl], click } = setup('Ada', 'Ben', 'Carl');
+  click(ada, 'roll', {}, [1, 2]);
+  click(ada, 'auction');
+  assert.equal(game.auction.bidder, ben.id);
+  assert.throws(() => click(carl, 'bid', { amount: 40 }), /not your bid/);
+  assert.throws(() => click(ben, 'bid', { amount: 2 }), /at least/);
+  click(ben, 'bid', { amount: 10 });
+  click(carl, 'passBid');
+  click(ada, 'bid', { amount: 30 });
+  assert.equal(ada.cash, 1500);
+  click(ben, 'passBid');
+  assert.equal(game.assets[3].owner, ada.id);
+  assert.equal(ada.cash, 1470);
+  assert.equal(ben.cash, 1500);
+  assert.equal(game.phase, 'end');
+});
+
+test('debt can be settled by a deed sale to another player', () => {
+  const { game, players: [ada, ben, carl], click } = setup('Ada', 'Ben', 'Carl');
+  ada.cash = 2;
+  game.assets[1] = deed(ada);
+  game.assets[3] = deed(ben);
+  click(ada, 'roll', {}, [1, 2]);
+  assert.equal(game.debt.amount, 4);
+  assert.equal(game.phase, 'debt');
+  click(ada, 'proposeTrade', { target: carl.id, giveCash: 0, giveDeeds: [1], takeCash: 27, takeDeeds: [] });
+  const offerId = game.offer.id;
+  assert.throws(() => click(ben, 'acceptTrade', { offerId }), /Only the recipient/);
+  click(carl, 'acceptTrade', { offerId });
+  assert.equal(game.assets[1].owner, carl.id);
+  assert.equal(ada.cash, 25);
+  assert.equal(carl.cash, 1473);
+  assert.equal(ben.cash, 1504);
+  assert.equal(game.debt, null);
+  assert.equal(game.phase, 'end');
+});
+
+test('timeout on unpaid rent eliminates the debtor, transfers property, and announces the winner', () => {
+  const { game, players: [ada, ben], click } = setup('Ada', 'Ben');
+  ada.cash = 1;
+  game.assets[1] = deed(ada);
+  game.assets[3] = deed(ben);
+  click(ada, 'roll', {}, [1, 2]);
+  assert.equal(expireDecision(game, game.deadline - 1), false);
+  assert.equal(expireDecision(game, game.deadline), true);
+  assert.equal(ada.bankrupt, true);
+  assert.equal(ada.cash, 0);
+  assert.equal(ben.cash, 1501);
+  assert.equal(game.assets[1].owner, ben.id);
+  assert.equal(game.status, 'finished');
+  assert.equal(game.winner, ben.id);
+});
+
+test('Lockup supports entry, paid release, doubles, a Spare Key and third-attempt bail', () => {
+  const { game, players: [ada, ben], click } = setup('Ada', 'Ben');
+  ada.position = 21;
+  click(ada, 'roll', {}, [2, 4]);
+  assert.equal(ada.position, jailIndex);
+  assert.equal(ada.jail, 0);
+  click(ada, 'end');
+  click(ben, 'roll', {}, [1, 2]);
+  click(ben, 'buy');
+  click(ben, 'end');
+  click(ada, 'bail');
+  assert.equal(ada.jail, null);
+  assert.equal(ada.cash, 1450);
+  ada.jail = 0;
+  click(ada, 'roll', {}, [1, 1]);
+  assert.equal(ada.jail, null);
+  assert.equal(game.phase, 'purchase');
+  click(ada, 'buy');
+  assert.equal(game.phase, 'end');
+  game.turn = ada.id;
+  game.phase = 'roll';
+  ada.jail = 2;
+  ada.position = jailIndex;
+  click(ada, 'roll', {}, [2, 3]);
+  assert.equal(ada.jail, null);
+  assert.equal(ada.position, 14);
+  assert.equal(ada.cash, 1250);
+  game.phase = 'roll';
+  ada.jail = 0;
+  ada.pardons = 1;
+  click(ada, 'pardon');
+  assert.equal(ada.jail, null);
+  assert.equal(ada.pardons, 0);
+});
+
+test('the card decks apply Naantali-themed events and movement', () => {
+  const { game, players: [ada], click } = setup('Ada', 'Ben');
+  game.decks.event = [1, 0, 2, 3, 4, 5, 6, 7];
+  ada.position = 15;
+  click(ada, 'roll', {}, [2, 3]);
+  assert.equal(game.card.title, 'Moominworld Ticket Sale');
+  assert.equal(ada.cash, 1620);
+  game.phase = 'roll';
+  ada.position = 15;
+  click(ada, 'roll', {}, [2, 3]);
+  assert.equal(game.card.title, 'Visit from the President');
+  assert.equal(ada.position, 32);
+  assert.equal(game.purchase, 32);
+});
+
+test('transport and utility rents depend on holdings and the landing roll', () => {
+  const { game, players: [ada] } = setup('Ada', 'Ben');
+  for (const id of [5, 14, 23, 11]) game.assets[id] = deed(ada);
+  assert.equal(rentFor(game, board[5], 6), 100);
+  assert.equal(rentFor(game, board[11], 6), 24);
+  game.assets[29] = deed(ada);
+  assert.equal(rentFor(game, board[11], 6), 60);
+  game.assets[11].mortgaged = true;
+  assert.equal(rentFor(game, board[11], 6), 0);
+});

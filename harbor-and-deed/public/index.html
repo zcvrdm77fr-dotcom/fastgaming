@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Buy, build, and trade your way around Naantali in a private multiplayer property game.">
+  <title>Harbor &amp; Deed · Naantali</title>
+  <link rel="icon" href="./favicon.ico">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" aria-label="Harbor and Deed home">
+        <span class="brand-mark" aria-hidden="true">⚓︎</span>
+        <span><strong>Harbor &amp; Deed</strong><small>NAANTALI, FINLAND</small></span>
+      </a>
+      <button id="rules-button" class="button button-outline" type="button"><span aria-hidden="true">ⓘ</span> How to play</button>
+    </div>
+  </header>
+  <main class="shell">
+    <header class="page-head">
+      <div>
+        <p class="eyebrow"><span aria-hidden="true">✦</span> THE NAANTALI EDITION</p>
+        <h1>Naantali Game Table</h1>
+        <p class="subtitle">Buy, build and trade your way around the Finnish archipelago.</p>
+      </div>
+      <div class="head-actions">
+        <span id="connection" class="connection"><i aria-hidden="true"></i> Board preview</span>
+        <button id="invite-button" class="button button-secondary" type="button" hidden>Copy invite</button>
+      </div>
+    </header>
+    <div class="table-layout">
+      <aside class="left-column" aria-label="Room and game controls">
+        <section class="panel stage" id="stage"></section>
+        <section class="panel players-panel">
+          <div class="panel-heading"><h2>Players</h2><span class="counter" id="player-count">0 / 6</span></div>
+          <div id="players" class="players"></div>
+        </section>
+      </aside>
+
+      <section class="board-column" aria-label="Game board">
+        <div class="board" id="board">
+          <div class="board-center">
+            <div class="board-postcard">
+              <img src="./naantali.webp" alt="Illustration of the Naantali waterfront with wooden houses, a church spire and sailboats">
+              <div class="postcard-title"><span>THE FINNISH ARCHIPELAGO</span><strong>Naantali</strong></div>
+            </div>
+            <div class="center-docks">
+              <button class="deck deck-post" id="post-button" type="button"><span aria-hidden="true">✉</span><strong>Harbor Post</strong></button>
+              <div class="dice" id="dice" aria-label="Dice have not been rolled">
+                <span class="die">–</span><span class="die">–</span>
+              </div>
+              <button class="deck deck-event" id="event-button" type="button"><span aria-hidden="true">✦</span><strong>Island Events</strong></button>
+            </div>
+          </div>
+        </div>
+        <div class="board-footer"><span><span aria-hidden="true">↻</span> Play moves clockwise from START</span><button type="button" class="text-button" id="directory-button">Board directory <span aria-hidden="true">↗</span></button></div>
+      </section>
+
+      <aside class="right-column" aria-label="Room messages">
+        <section class="panel harbor-panel">
+          <div class="panel-heading"><h2>Harbor room</h2><span aria-hidden="true" class="heading-mark">✦</span></div>
+          <div class="tabs" role="tablist" aria-label="Room feed">
+            <button type="button" id="activity-tab" role="tab" aria-controls="activity-pane" aria-selected="true">Activity</button>
+            <button type="button" id="chat-tab" role="tab" aria-controls="chat-pane" aria-selected="false" tabindex="-1">Chat <span id="unread" hidden></span></button>
+          </div>
+          <div class="feed" id="activity-pane" role="tabpanel" aria-labelledby="activity-tab" tabindex="0">
+            <div class="feed-items" id="activity" role="log" aria-label="Game activity"></div>
+          </div>
+          <div class="feed" id="chat-pane" role="tabpanel" aria-labelledby="chat-tab" tabindex="0" hidden>
+            <div class="feed-items" id="chat" role="log" aria-label="Room chat"></div>
+          </div>
+          <form id="chat-form" class="chat-form" hidden>
+            <label class="sr-only" for="chat-message">Message</label>
+            <input id="chat-message" maxlength="280" placeholder="Message the room…" autocomplete="off" required>
+            <button class="button button-primary send-button" type="submit" aria-label="Send message">↑</button>
+          </form>
+        </section>
+        <section class="panel offer-panel" id="offer-panel" hidden></section>
+        <section class="panel board-key">
+          <div class="panel-heading"><h2>Board key</h2></div>
+          <div class="key-row"><span class="key-swatch key-deeds"></span> Color group</div>
+          <div class="key-row"><span class="key-swatch key-transport" aria-hidden="true">↝</span> Transport</div>
+          <div class="key-row"><span class="key-swatch key-utility" aria-hidden="true">ϟ</span> Utility</div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <header class="dialog-head"><h2 id="dialog-title"></h2><button class="close-button" id="dialog-close" type="button" aria-label="Close dialog">×</button></header>
+    <div id="dialog-content" class="dialog-content"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <noscript>Enable JavaScript to play Harbor &amp; Deed.</noscript>
+</body>
+</html>
