@@ -81,7 +81,10 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     const home = await fetch(app.origin + '/');
     assert.equal(home.status, 200);
     assert.match(await home.text(), /Harbor &amp; Deed/);
-    const assets = ['/app.js', '/board.js', '/style.css', '/naantali.webp', '/favicon.ico'];
+    const assets = [
+      '/app.js', '/board.js', '/style.css', '/naantali.webp', '/favicon.ico',
+      '/peer-transport.js', '/browser-room.js', '/game.js', '/cards.js', '/room-state.js',
+    ];
     await Promise.all(assets.map(async asset => {
       const result = await fetch(app.origin + asset, { method: 'HEAD' });
       assert.equal(result.status, 200, asset);
@@ -123,6 +126,8 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     const started = await post(app.origin, room + '/action', { type: 'start', revision: full.revision }, hostToken);
     assert.equal(started.status, 200);
     await guestStream.until('state', state => state.status === 'playing');
+    const emptyChat = await post(app.origin, room + '/chat', { message: '  ' }, guestToken);
+    assert.equal(emptyChat.status, 400);
     const chat = await post(app.origin, room + '/chat', { message: 'Tervetuloa Naantaliin!' }, guestToken);
     assert.equal(chat.status, 200);
     assert.equal(chat.state.revision, started.state.revision);

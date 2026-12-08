@@ -1,6 +1,5 @@
-import { randomInt, randomUUID } from 'node:crypto';
-import { board, groups, groupTiles, jailIndex, settings } from '../public/board.js';
-import { decks } from './cards.js';
+import { board, groups, groupTiles, jailIndex, settings } from './board.js?v=1.3.0';
+import { decks } from './cards.js?v=1.3.0';
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -18,10 +17,17 @@ const addLog = (game, text) => {
   if (game.log.length > 80) game.log.shift();
 };
 
+function randomBelow(limit) {
+  const values = new Uint32Array(1);
+  const ceiling = 2 ** 32 - (2 ** 32 % limit);
+  do { crypto.getRandomValues(values); } while (values[0] >= ceiling);
+  return values[0] % limit;
+}
+
 const shuffle = length => {
   const values = Array.from({ length }, (_, index) => index);
   for (let index = length - 1; index > 0; index--) {
-    const other = randomInt(index + 1);
+    const other = randomBelow(index + 1);
     [values[index], values[other]] = [values[other], values[index]];
   }
   return values;
@@ -29,7 +35,7 @@ const shuffle = length => {
 
 export function makePlayer(name, credential, seat) {
   return {
-    id: randomUUID(), credential, name, seat, cash: settings.startingCash,
+    id: crypto.randomUUID(), credential, name, seat, cash: settings.startingCash,
     position: 0, jail: null, pardons: 0, bankrupt: false, idle: 0,
   };
 }
@@ -313,7 +319,7 @@ function proposeTrade(game, player, action) {
   const give = tradeSide(game, player, action.giveCash, action.giveDeeds);
   const take = tradeSide(game, target, action.takeCash, action.takeDeeds);
   requireThat(give.cash || take.cash || give.deeds.length || take.deeds.length, 'Include cash or at least one deed.');
-  game.offer = { id: randomUUID(), from: player.id, to: target.id, give, take };
+  game.offer = { id: crypto.randomUUID(), from: player.id, to: target.id, give, take };
   addLog(game, `${player.name} proposed a trade to ${target.name}.`);
 }
 
@@ -374,7 +380,7 @@ export function joinRoom(game, player) {
   addLog(game, `${player.name} joined the room.`);
 }
 
-export function applyAction(game, playerId, action, now, rollDice = () => [randomInt(1, 7), randomInt(1, 7)]) {
+export function applyAction(game, playerId, action, now, rollDice = () => [1 + randomBelow(6), 1 + randomBelow(6)]) {
   const player = findPlayer(game, playerId);
   requireThat(player, 'Your seat is no longer available.', 403);
   game.now = now;

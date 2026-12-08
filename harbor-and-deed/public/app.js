@@ -1,11 +1,13 @@
-import { board, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.2.0';
+import { board, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.3.0';
+
+import { randomHex, roomCodePattern } from './browser-room.js?v=1.3.0';
+import { createPeerTransport } from './peer-transport.js?v=1.3.0';
 
 const byId = id => document.getElementById(id);
 const table = byId('board');
 const dialog = byId('dialog');
 const stage = byId('stage');
-const codePattern = /^[A-F0-9]{12}$/;
-const staticPreview = location.hostname.endsWith('.github.io');
+const browserMode = location.hostname.endsWith('.github.io');
 const dicePips = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 const formatCurrency = new Intl.NumberFormat('fi-FI', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const euro = n => formatCurrency.format(n);
@@ -13,7 +15,7 @@ const seatKey = code => `harbor-seat-${code}`;
 const draftKey = code => `harbor-draft-${code || 'new'}`;
 const cache = new Map();
 let code = new URL(location.href).searchParams.get('room')?.toUpperCase() ?? '';
-if (staticPreview || !codePattern.test(code)) code = '';
+if (!roomCodePattern.test(code)) code = '';
 let session = null;
 let game = null;
 let online = [];
@@ -27,7 +29,10 @@ let toastTimer;
 let clockOffset = 0;
 
 function load(key) {
-  try { return JSON.parse(localStorage.getItem(key)) ?? cache.get(key); }
+  try {
+    const storage = browserMode ? sessionStorage : localStorage;
+    return JSON.parse(storage.getItem(key)) ?? cache.get(key);
+  }
   catch { return cache.get(key); }
 }
 
@@ -35,8 +40,9 @@ function save(key, value) {
   if (value === undefined) cache.delete(key);
   else cache.set(key, value);
   try {
-    if (value === undefined) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
+    const storage = browserMode ? sessionStorage : localStorage;
+    if (value === undefined) storage.removeItem(key);
+    else storage.setItem(key, JSON.stringify(value));
   } catch {
     // The active tab can still hold a seat when browser storage is disabled.
   }
@@ -117,6 +123,7 @@ byId('dialog-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 
 async function request(path, { data, token = session?.token } = {}) {
+  if (peerTransport) return peerTransport.request(path, { data, token });
   const headers = {};
   if (data) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -156,10 +163,6 @@ const actionButton = (label, type, options = {}) => button(label,
   () => { void act(type, options.details, options.after).catch(() => {}); },
   `button button-${options.style ?? 'secondary'}`, options.disabled ?? false);
 
-function makeSecret() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(32)), number => number.toString(16).padStart(2, '0')).join('');
-}
-
 function updateUrl() {
   const url = new URL(location.href);
   if (code) url.searchParams.set('room', code);
@@ -169,6 +172,7 @@ function updateUrl() {
 
 function clearSeat(message, keepCode = false) {
   streamController?.abort();
+  peerTransport?.close({ endRoom: session?.browserHost });
   if (code) {
     save(seatKey(code), undefined);
     save(draftKey(code), undefined);
@@ -202,15 +206,15 @@ function roomForm(joining) {
       const value = roomCode.input.value.trim();
       try { target = new URL(value).searchParams.get('room')?.toUpperCase() ?? ''; }
       catch { target = value.toUpperCase(); }
-      if (!codePattern.test(target)) throw new Error('Kirjoita 12-merkkinen huonekoodi tai liitä kutsulinkki.');
+      if (!roomCodePattern.test(target)) throw new Error('Kirjoita 12-merkkinen huonekoodi tai liitä kutsulinkki.');
     }
     const key = draftKey(target);
-    const token = load(key) ?? makeSecret();
+    const token = load(key) ?? randomHex(32);
     save(key, token);
     const path = joining ? `/api/rooms/${target}/join` : '/api/rooms';
     const result = await request(path, { data: { name: name.input.value.trim(), token }, token });
     code = result.state.code;
-    session = { token, playerId: result.playerId };
+    session = { token, playerId: result.playerId, browserHost: result.browserHost === true };
     save(seatKey(code), session);
     save(key, undefined);
     save('harbor-name', name.input.value.trim());
@@ -252,6 +256,7 @@ async function shareInvite(link) {
 window.addEventListener('popstate', () => location.reload());
 
 async function connect() {
+  if (peerTransport) return peerTransport.resume({ ...session, code });
   streamController?.abort();
   const controller = new AbortController();
   streamController = controller;
@@ -351,22 +356,13 @@ function renderConnection() {
 }
 
 function renderStage() {
-  document.body.dataset.phase = game?.status ?? (staticPreview ? 'preview' : 'setup');
+  document.body.dataset.phase = game?.status ?? 'setup';
   const eyebrow = node('p', 'eyebrow');
   const title = node('h2');
   const description = node('p');
   const primary = node('div', 'primary-actions');
   const support = node('div', 'support-actions');
   stage.replaceChildren(eyebrow, title, description, primary, support);
-
-  if (staticPreview) {
-    title.textContent = 'Moninpeli';
-    description.textContent = 'Tässä voit tutkia pelilautaa. Pelaajat liittyvät peliin sen omassa palvelinosoitteessa.';
-    const setup = node('a', 'button button-primary', 'Käynnistysohjeet');
-    setup.href = 'https://github.com/zcvrdm77fr-dotcom/fastgaming/tree/main/harbor-and-deed#run-locally';
-    primary.append(setup);
-    return;
-  }
 
   if (!game) {
     if (session) {
@@ -397,12 +393,16 @@ function renderStage() {
     description.textContent = hosting
       ? game.players.length < 2 ? 'Jaa kutsu vähintään yhdelle kaverille.' : 'Voit aloittaa pelin, kun kaikki ovat mukana.'
       : 'Huoneen luoja aloittaa pelin.';
+    if (session?.browserHost) {
+      description.append(document.createElement('br'), document.createTextNode('Pidä tämä välilehti auki pelin ajan.'));
+    }
     const link = inviteLink();
     primary.append(link.row, button(navigator.share ? 'Jaa kutsu' : 'Kopioi kutsu', () => shareInvite(link.input),
       game.players.length < 2 ? 'button button-primary' : 'button button-secondary'));
     if (hosting && game.players.length >= 2) primary.append(actionButton('Aloita peli', 'start', { style: 'primary' }));
-    support.append(actionButton('Poistu huoneesta', 'leave'));
-    if (hosting && game.players.length > 1) support.append(button('Vaihda huoneen vetäjää', hostDialog));
+    if (session?.browserHost) support.append(button('Sulje huone', () => clearSeat('Huone suljettu.')));
+    else support.append(actionButton('Poistu huoneesta', 'leave'));
+    if (!browserMode && hosting && game.players.length > 1) support.append(button('Vaihda huoneen vetäjää', hostDialog));
     return;
   }
 
@@ -884,6 +884,29 @@ byId('rules-button').addEventListener('click', () => {
   for (const [heading, text] of sections) rules.append(node('h3', '', heading), node('p', '', text));
   content.append(rules);
 });
+
+const peerTransport = browserMode ? createPeerTransport({
+  onState(state, time) {
+    if (Number.isFinite(time)) clockOffset = time - Date.now();
+    applyState(state);
+  },
+  onPresence(players) {
+    online = players;
+    renderPlayers();
+  },
+  onConnection(connected) {
+    streamStatus = connected ? 'live' : 'offline';
+    if (!connected) online = [];
+    renderConnection();
+    renderPlayers();
+  },
+  onRemoved: message => clearSeat(message, true),
+}) : null;
+
+if (peerTransport) {
+  window.addEventListener('pagehide', () => peerTransport.close());
+  window.addEventListener('pageshow', event => { if (event.persisted && session) void connect(); });
+}
 
 if (code) {
   session = load(seatKey(code)) ?? null;

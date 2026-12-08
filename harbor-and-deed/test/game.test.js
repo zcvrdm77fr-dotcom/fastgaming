@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { board, groupTiles, jailIndex, tilePosition } from '../public/board.js';
-import { applyAction, expireDecision, joinRoom, makePlayer, makeRoom, rentFor } from '../server/game.js';
+import { applyAction, expireDecision, joinRoom, makePlayer, makeRoom, rentFor } from '../public/game.js';
 
 function setup(...names) {
   const players = names.map((name, seat) => makePlayer(name, `hash-${seat}`, seat));

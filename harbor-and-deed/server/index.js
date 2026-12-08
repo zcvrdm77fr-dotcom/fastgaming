@@ -5,7 +5,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { settings } from '../public/board.js';
-import { applyAction, expireDecision, GameError, joinRoom, makePlayer, makeRoom, requireThat } from './game.js';
+import { appendChat, displayName, publicState } from '../public/room-state.js';
+import { applyAction, expireDecision, GameError, joinRoom, makePlayer, makeRoom, requireThat } from '../public/game.js?v=1.3.0';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const port = Number(process.env.PORT ?? 3000);
@@ -46,6 +47,11 @@ const staticTypes = {
   '/': 'text/html; charset=utf-8',
   '/app.js': 'text/javascript; charset=utf-8',
   '/board.js': 'text/javascript; charset=utf-8',
+  '/peer-transport.js': 'text/javascript; charset=utf-8',
+  '/browser-room.js': 'text/javascript; charset=utf-8',
+  '/game.js': 'text/javascript; charset=utf-8',
+  '/cards.js': 'text/javascript; charset=utf-8',
+  '/room-state.js': 'text/javascript; charset=utf-8',
   '/style.css': 'text/css; charset=utf-8',
   '/naantali.webp': 'image/webp',
   '/favicon.ico': 'image/x-icon',
@@ -61,11 +67,6 @@ const security = {
 const digest = value => createHash('sha256').update(value).digest('hex');
 const credentialPattern = /^[a-f0-9]{64}$/;
 const event = (type, data) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
-
-function publicState(room) {
-  const { decks, ...visible } = room;
-  return { ...visible, players: room.players.map(({ credential, ...player }) => player) };
-}
 
 function send(res, status, data) {
   res.writeHead(status, { ...security, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -123,23 +124,6 @@ function authenticate(room, req) {
   const player = room.players.find(member => member.credential === credential);
   requireThat(player, 'Your saved seat is unavailable. Rejoin if the lobby is open.', 401);
   return player;
-}
-
-function cleanText(value, maxLength, label) {
-  requireThat(typeof value === 'string', `Enter ${label}.`);
-  const result = value.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
-  requireThat(result.length > 0 && [...result].length <= maxLength, `Enter ${label} of at most ${maxLength} characters.`);
-  return result;
-}
-
-function displayName(value, players = []) {
-  if (value !== undefined && (typeof value !== 'string' || value.trim())) {
-    return cleanText(value, 24, 'a display name');
-  }
-  const names = new Set(players.map(player => player.name.toLocaleLowerCase()));
-  let number = players.length + 1;
-  while (names.has(`pelaaja ${number}`)) number++;
-  return `Pelaaja ${number}`;
 }
 
 async function body(req) {
@@ -264,10 +248,8 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
     const player = authenticate(room, req);
     if (operation === 'chat') {
       allow(`chat:${player.id}`, 20);
-      const message = cleanText(input.message, 280, 'a message');
       const next = structuredClone(room);
-      next.chat.push({ id: ++next.chatId, playerId: player.id, seat: player.seat, name: player.name, message, at: Date.now() });
-      if (next.chat.length > 80) next.chat.shift();
+      appendChat(next, player, input.message, Date.now());
       commit(next, { gameplay: false });
       return send(res, 200, { state: publicState(next) });
     }

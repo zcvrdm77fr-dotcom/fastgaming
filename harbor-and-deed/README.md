@@ -2,6 +2,12 @@
 
 Harbor & Deed is an original property-trading browser game set in Naantali, Finland. Two to six players share a 36-space board, buy and develop deeds, negotiate deals, and race to become the last solvent player. The game uses a custom visual identity and an original illustration of the waterfront.
 
+## Pelaa selaimessa
+
+Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.3.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
+
+Pages-versiossa huoneen luojan selain ylläpitää pelitilaa. Pidä luojan pelivälilehti auki, ja lataa sama välilehti tarvittaessa uudelleen. Peli käyttää [PeerJS Cloudia](https://peerjs.com/server/cloud) yhteyden muodostamiseen ja WebRTC:tä pelitilan välittämiseen. Toisinaan rajoitettu verkko estää suoran selainyhteyden.
+
 ## Run locally
 
 Asenna **Node.js 24 LTS** ja aja tämä komento `harbor-and-deed`-kansiossa:
@@ -18,9 +24,7 @@ Jos pelaatte samalla lähiverkolla, avaa pelipöytä palvelinkoneen lähiverkko-
 
 The app uses Node.js built-ins with zero third-party runtime dependencies. Run `npm test` to verify the rules and synchronization. Use `npm run dev` to restart the process when loaded server or shared modules change. Refresh the browser to see frontend edits.
 
-## Play online
-
-The [GitHub Pages board preview](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.2.0) lets you explore the 36 spaces, deed prices, and rents. GitHub Pages serves static files. Multiplayer uses the Node.js server in this repository.
+## Host the Node.js server
 
 For play outside your local network, run the Node process behind an HTTPS reverse proxy. Forward the configured port and serve the frontend and API on the same origin. Allow streaming HTTP responses on `/api/rooms/*/stream`, disable proxy buffering for that path, and use an idle timeout longer than the 15-second stream heartbeat. Mount a persistent filesystem for the SQLite directory. Run a single application process against that database.
 
@@ -56,11 +60,12 @@ Select a board space for its deed, purchase price, rent schedule, and available 
 | --- | --- |
 | `public/index.html`, `public/style.css`, `public/app.js` | Interface, responsive square board, room lobby, controls, chat, and state updates |
 | `public/board.js` | Shared board definition, name and valuation order, tile metadata, and token styles |
-| `server/game.js`, `server/cards.js` | Authoritative rules and themed event decks |
+| `public/game.js`, `public/cards.js` | Authoritative rules and themed event decks |
+| `public/browser-room.js`, `public/peer-transport.js` | Browser-hosted rooms and WebRTC synchronization on GitHub Pages |
 | `server/index.js` | Room service, authenticated HTTP commands, live SSE snapshots, rate limits, timers, and SQLite persistence |
 | `test/` | Deterministic gameplay tests and real HTTP/SSE integration tests |
 
-## How multiplayer state stays consistent
+## How Node.js multiplayer state stays consistent
 
 - **Room and seat access.** The app creates an unlisted, randomly generated invite code. Anyone with that code can claim an open lobby seat. The link does not give access to an existing seat. The browser saves a separate random seat credential, sends it in an authorization header, and the server stores only its hash.
 - **Authoritative rules.** Only the server rolls dice, reveals cards, transfers cash and deeds, and advances turns. The server validates the caller, phase, ownership, cash, and revision before applying an action. Concurrent or repeated actions against the same revision cannot both succeed.
@@ -69,3 +74,5 @@ Select a board space for its deed, purchase price, rent schedule, and available 
 - **Test coverage.** `npm test` exercises the exact board order, buying and renting, developments, mortgages, auctions, trading out of debt, Vankila, cards, and elimination. The integration test opens live streams for separate clients, joins a six-player room, creates and joins with optional names, rejects an extra seat and unauthorized actions, checks duplicate-action handling and chat, and reconnects after restarting the Node process.
 
 The visual asset `public/naantali.webp` is an AI-generated illustration commissioned for this game.
+
+The browser transport includes PeerJS 1.5.5 under the [MIT license](public/vendor/peerjs-LICENSE.txt).
