@@ -20,7 +20,7 @@ The app has zero third-party runtime dependencies. The browser uses native JavaS
 
 ## Play online
 
-The [GitHub Pages board preview](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/) lets you explore the 36 spaces, deed prices, and rents. GitHub Pages serves static files. Multiplayer uses the Node.js server in this repository.
+The [GitHub Pages board preview](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.1.0) lets you explore the 36 spaces, deed prices, and rents. GitHub Pages serves static files. Multiplayer uses the Node.js server in this repository.
 
 For play outside your local network, run the Node process behind an HTTPS reverse proxy. Forward the configured port and serve the frontend and API on the same origin. Allow streaming HTTP responses on `/api/rooms/*/stream`, disable proxy buffering for that path, and use an idle timeout longer than the 15-second stream heartbeat. Mount a persistent filesystem for the SQLite directory. Run a single application process against that database.
 
@@ -39,12 +39,12 @@ The server persists accepted actions before broadcasting them. SQLite uses WAL a
 
 ## Play
 
-- **Move clockwise.** Everyone starts with €1,500 and receives €200 for passing START. Doubles earn another roll. Three consecutive doubles send you directly to Vanhakaupunki Lockup.
+- **Move clockwise.** Everyone starts with €1,500 and receives €200 for passing LÄHTÖ in the upper-left corner. Doubles earn another roll. Three consecutive doubles send you directly to Vankila.
 - **Buy and auction.** Buy an unowned deed when you land there or put it up for auction. The auction opens at €10, proceeds in seating order, and bids increase by at least €10. Passing removes a player from that auction. The bank retains an unsold deed.
 - **Collect and build.** Another player landing on an unmortgaged deed pays rent. A complete color group doubles undeveloped property rent. Build and sell improvements evenly across the group. Build level five converts four houses to a hotel. Transport rent starts at €25 and doubles for each additional transport deed you hold. Utility rent is four times the landing roll for one utility or ten times the roll when you own both.
 - **Trade and mortgage.** On your turn, offer cash or deeds to another player. Sell a deed by offering it for cash. Sell all improvements in a group before trading or mortgaging one of its deeds. A mortgage pays half the deed's price. Releasing it costs that principal plus 10%, rounded up to a whole euro. Mortgaged deeds may be traded with their mortgages attached.
-- **Leave Lockup.** Pay €50, play a Spare Key from Harbor Post, or roll doubles. On a third failed attempt, pay bail and move with that same roll. Visiting Lockup through regular movement carries no penalty.
-- **Draw cards.** Island Events and Harbor Post have separate shuffled decks. Draws can move you, charge you, grant cash, or provide a Spare Key. The activity feed records the result.
+- **Leave Vankila.** Pay €50, play a Vara-avain from Posti, or roll doubles. On a third failed attempt, pay bail and move with that same roll. Visiting Vankila through regular movement carries no penalty.
+- **Draw cards.** Yllätys and Posti have separate shuffled decks with fictional events set in Naantali. Draws can move you, charge you, grant cash, or provide a Vara-avain. The activity feed records the result.
 - **Settle debts and win.** Sell improvements back to the bank for half their build cost, mortgage deeds, or trade for cash. A debt settles automatically once the debtor can pay. If they declare bankruptcy or the debt timer expires, they are eliminated. A player creditor receives the remaining cash and deeds. Bank debts send deeds back to the bank. The last active player wins.
 - **Keep the game moving.** Ordinary decisions allow 150 seconds and auction turns allow 30 seconds. When a timer expires, the game advances, auctions the available deed, passes an auction bid, or resolves an unpaid debt. Three missed opening rolls eliminate a player. A fresh roll resets their idle count.
 
@@ -66,6 +66,6 @@ Select a board space for its deed, purchase price, rent schedule, and available 
 - **Authoritative rules.** Only the server rolls dice, reveals cards, transfers cash and deeds, and advances turns. The server validates the caller, phase, ownership, cash, and revision before applying an action. Concurrent or repeated actions against the same revision cannot both succeed.
 - **Live updates.** Authenticated server-sent events carry snapshots and presence. On reconnect the server sends current state. Chat updates use a separate sequence so chatting does not invalidate a pending gameplay revision.
 - **Single writer.** One process owns the room timer and in-memory state, and commits each snapshot to SQLite before broadcasting. Horizontal scaling would require shared room ownership, timed transitions, and cross-instance event delivery.
-- **Test coverage.** `npm test` exercises the exact board order, buying and renting, developments, mortgages, auctions, trading out of debt, Lockup, cards, and elimination. The integration test opens live streams for separate clients, joins a six-player room, rejects an extra seat and unauthorized actions, checks duplicate-action handling and chat, and reconnects after restarting the Node process.
+- **Test coverage.** `npm test` exercises the exact board order, buying and renting, developments, mortgages, auctions, trading out of debt, Vankila, cards, and elimination. The integration test opens live streams for separate clients, joins a six-player room, rejects an extra seat and unauthorized actions, checks duplicate-action handling and chat, and reconnects after restarting the Node process.
 
 The visual asset `public/naantali.webp` is an AI-generated illustration commissioned for this game.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { board, groupTiles, jailIndex } from '../public/board.js';
+import { board, groupTiles, jailIndex, tilePosition } from '../public/board.js';
 import { applyAction, expireDecision, joinRoom, makePlayer, makeRoom, rentFor } from '../server/game.js';
 
 function setup(...names) {
@@ -20,7 +20,7 @@ test('board is square and all named properties follow the requested valuation or
   assert.deepEqual(propertyNames, [
     'Ruona', 'Karvetti', 'Naantalin lukio', 'Jusan talo', 'Nuhjala',
     'Hollit', 'Konditit', 'Ukko Pekka', 'Soininen', 'Pasin talo', 'Luonnonmaa',
-    'Ravintola Trapp', 'Pizzeria 450', 'Merisali', 'Kultaranta',
+    'Ravintola Trap', 'Pizzeria 450', 'Merisali', 'Kultaranta',
     'Kultarannan puutarha', 'Porhonkallio', 'Presidentin kesäasunto', 'Rompan talo',
   ]);
   assert.equal(board.length, 36);
@@ -31,7 +31,24 @@ test('board is square and all named properties follow the requested valuation or
     ['Naantalin Satama', 'Naantalin Energia']);
 });
 
-test('passing START credits salary, landing creates a purchase, and doubles preserve the turn', () => {
+test('the board starts at the top left and every tile follows the perimeter clockwise', () => {
+  const positions = board.map(tile => tilePosition(tile.id));
+  assert.deepEqual([0, 9, 18, 27].map(index => positions[index]), [[1, 1], [1, 10], [10, 10], [10, 1]]);
+  assert.equal(new Set(positions.map(position => position.join(','))).size, 36);
+  for (const [index, [row, column]] of positions.entries()) {
+    assert.ok(row >= 1 && row <= 10 && column >= 1 && column <= 10);
+    assert.ok([row, column].some(coordinate => coordinate === 1 || coordinate === 10));
+    const [nextRow, nextColumn] = positions[(index + 1) % positions.length];
+    assert.equal(Math.abs(nextRow - row) + Math.abs(nextColumn - column), 1);
+  }
+  assert.equal(board[29].short, 'Naantalin Energia');
+  assert.equal(board[9].name, 'Vankila');
+  assert.equal(board[27].name, 'Mene vankilaan');
+  assert.ok(board.filter(tile => tile.type === 'event').every(tile => tile.name === 'Yllätys'));
+  assert.ok(board.filter(tile => tile.type === 'post').every(tile => tile.name === 'Posti'));
+});
+
+test('passing LÄHTÖ credits salary, landing creates a purchase, and doubles preserve the turn', () => {
   const { game, players: [ada, ben], click } = setup('Ada', 'Ben');
   ada.position = 35;
   click(ada, 'roll', {}, [2, 2]);
@@ -130,7 +147,7 @@ test('timeout on unpaid rent eliminates the debtor, transfers property, and anno
   assert.equal(game.winner, ben.id);
 });
 
-test('Lockup supports entry, paid release, doubles, a Spare Key and third-attempt bail', () => {
+test('Vankila supports entry, paid release, doubles, a Vara-avain and third-attempt bail', () => {
   const { game, players: [ada, ben], click } = setup('Ada', 'Ben');
   ada.position = 21;
   click(ada, 'roll', {}, [2, 4]);
@@ -170,12 +187,12 @@ test('the card decks apply Naantali-themed events and movement', () => {
   game.decks.event = [1, 0, 2, 3, 4, 5, 6, 7];
   ada.position = 15;
   click(ada, 'roll', {}, [2, 3]);
-  assert.equal(game.card.title, 'Moominworld Ticket Sale');
+  assert.equal(game.card.title, 'Muumimaailman lipunmyynti');
   assert.equal(ada.cash, 1620);
   game.phase = 'roll';
   ada.position = 15;
   click(ada, 'roll', {}, [2, 3]);
-  assert.equal(game.card.title, 'Visit from the President');
+  assert.equal(game.card.title, 'Presidentti Kultarannassa');
   assert.equal(ada.position, 32);
   assert.equal(game.purchase, 32);
 });

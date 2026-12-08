@@ -93,7 +93,7 @@ function sendToJail(game, player) {
   player.jail = 0;
   game.doubles = 0;
   game.repeat = false;
-  addLog(game, `${player.name} was sent to Vanhakaupunki Lockup.`);
+  addLog(game, `${player.name} joutui vankilaan.`);
   finishLanding(game);
 }
 
@@ -101,7 +101,7 @@ function moveForward(game, player, count) {
   const next = player.position + count;
   if (next >= board.length) {
     player.cash += settings.salary;
-    addLog(game, `${player.name} collected €200 for passing START.`);
+    addLog(game, `${player.name} sai 200 €, kun ohitti LÄHTÖ-ruudun.`);
   }
   player.position = next % board.length;
 }
@@ -157,7 +157,7 @@ function drawCard(game, player, key, depth) {
   order.push(index);
   const card = decks[key][index];
   game.card = { title: card.title, text: card.text, deck: key };
-  addLog(game, `${player.name} drew “${card.title}”. ${card.text}`);
+  addLog(game, `${player.name} nosti kortin ”${card.title}”. ${card.text}`);
   if (card.jail) return sendToJail(game, player);
   if (card.pardon) player.pardons++;
   if (card.cash > 0) player.cash += card.cash;
@@ -203,11 +203,11 @@ function roll(game, player, rollDice) {
   if (player.jail !== null) {
     if (isDouble) {
       player.jail = null;
-      addLog(game, `${player.name} rolled doubles to leave Lockup.`);
+      addLog(game, `${player.name} heitti tuplat ja pääsi pois vankilasta.`);
     } else {
       player.jail++;
       if (player.jail < 3) return finishLanding(game);
-      return charge(game, player, settings.bail, 'Lockup bail', null, 'releaseMove');
+      return charge(game, player, settings.bail, 'vankilan vapautusmaksu', null, 'releaseMove');
     }
   } else if (isDouble) {
     game.doubles++;
@@ -422,11 +422,11 @@ export function applyAction(game, playerId, action, now, rollDice = () => [rando
       return roll(game, player, rollDice);
     }
     if (game.phase === 'roll' && player.jail !== null && ['bail', 'pardon'].includes(action.type)) {
-      if (action.type === 'bail') return charge(game, player, settings.bail, 'Lockup bail', null, 'releaseRoll');
-      requireThat(player.pardons > 0, 'You have no Spare Key card.');
+      if (action.type === 'bail') return charge(game, player, settings.bail, 'vankilan vapautusmaksu', null, 'releaseRoll');
+      requireThat(player.pardons > 0, 'Sinulla ei ole vara-avainta.');
       player.pardons--;
       player.jail = null;
-      addLog(game, `${player.name} used a Spare Key card.`);
+      addLog(game, `${player.name} käytti vara-avaimen ja pääsi pois vankilasta.`);
       return setPhase(game, 'roll');
     }
     if (game.phase === 'purchase' && action.type === 'buy') {

@@ -1,4 +1,4 @@
-import { board, groups, groupTiles, settings, tokens } from './board.js';
+import { board, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.1.0';
 
 const byId = id => document.getElementById(id);
 const table = byId('board');
@@ -425,12 +425,12 @@ function renderStage() {
       primary.append(controls.form, actionButton('Pass', 'passBid'));
     }
   } else if (game.phase === 'roll') {
-    description.textContent = turnPlayer.jail !== null ? 'In Vanhakaupunki Lockup. Roll doubles or pay bail to leave.' : 'Roll both dice and move clockwise.';
+    description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : 'Roll both dice and move clockwise.';
     if (myTurn()) {
-      primary.append(actionButton(turnPlayer.jail !== null ? 'Roll for doubles' : game.dice ? 'Roll again' : 'Roll dice', 'roll', { style: 'primary' }));
+      primary.append(actionButton(turnPlayer.jail !== null ? 'Yritä heittää tuplat' : game.dice ? 'Roll again' : 'Roll dice', 'roll', { style: 'primary' }));
       if (turnPlayer.jail !== null) {
-        primary.append(actionButton('Pay €50 bail', 'bail'));
-        if (current.pardons) primary.append(actionButton('Use Spare Key', 'pardon'));
+        primary.append(actionButton('Maksa 50 €', 'bail'));
+        if (current.pardons) primary.append(actionButton('Käytä vara-avain', 'pardon'));
       }
     }
   } else if (game.phase === 'purchase') {
@@ -452,6 +452,7 @@ function renderStage() {
   }
   if (game.card) {
     const card = node('div', 'card-drawn');
+    card.lang = 'fi';
     card.append(node('strong', '', game.card.title), node('span', '', game.card.text));
     timer.after(card);
   }
@@ -505,16 +506,9 @@ function renderPlayers() {
   }
 }
 
-function tilePlacement(i) {
-  if (i <= 9) return `10 / ${10 - i}`;
-  if (i <= 18) return `${19 - i} / 1`;
-  if (i <= 27) return `1 / ${i - 17}`;
-  return `${i - 26} / 10`;
-}
-
 const tileElements = board.map(tile => {
   const element = button('', () => viewTile(tile.id), `tile${tile.id % 9 === 0 ? ' corner' : ''}`);
-  element.style.gridArea = tilePlacement(tile.id);
+  element.style.gridArea = tilePosition(tile.id).join(' / ');
   element.dataset.type = tile.type;
   element.lang = 'fi';
   if (tile.group) {
@@ -527,7 +521,7 @@ const tileElements = board.map(tile => {
     element.append(symbol);
   }
   const label = node('span', 'tile-name', tile.short);
-  label.lang = ['property', 'transport', 'utility'].includes(tile.type) ? 'fi' : 'en';
+  if (tile.name === 'Moomin train') label.lang = 'en';
   element.append(label);
   if (tile.price || tile.amount || tile.type === 'start') {
     element.append(node('span', 'tile-price', euro(tile.price ?? tile.amount ?? settings.salary)));
@@ -712,12 +706,12 @@ function rateTable(rows) {
 }
 
 const specialDetails = {
-  start: 'Collect €200 every time you pass or land on START while moving forward.',
-  jail: 'Visitors may leave normally. If sent here, pay €50, play a Spare Key, or roll doubles to leave. After a third failed attempt, pay and move using that roll.',
-  rest: 'Take a breather at the waterfront market. There is no payment or reward.',
-  goToJail: 'Move directly to Vanhakaupunki Lockup. You do not collect €200 on the way.',
-  post: 'Draw a Harbor Post card. The local mail can bring refunds, bills, trips and a Spare Key.',
-  event: 'Draw an Island Events card. Local events may pay cash, charge a fee or send you across the board.',
+  start: 'Saat 200 €, kun ohitat LÄHTÖ-ruudun tai saavut siihen kulkiessasi eteenpäin.',
+  jail: 'Jos olet vierailulla, voit jatkaa normaalisti. Vankilasta pääset maksamalla 50 €, käyttämällä vara-avaimen tai heittämällä tuplat. Kolmannen epäonnistuneen heiton jälkeen maksat 50 € ja liikut heiton mukaan.',
+  rest: 'Hengähdä hetki Vanhankaupungin rannassa. Tästä ruudusta ei peritä maksua.',
+  goToJail: 'Siirry suoraan vankilaan. Et saa matkalla 200 €:n lähtörahaa.',
+  post: 'Nosta Posti-kortti. Naantalista voi saapua maksu, hyvitys, kutsu tai vara-avain vankilaan.',
+  event: 'Nosta Yllätys-kortti. Naantalin tapahtumista voi seurata palkinto, maksu tai siirto toiselle ruudulle.',
 };
 
 function viewTile(id) {
@@ -727,7 +721,9 @@ function viewTile(id) {
   if (tile.group) band.style.setProperty('--group', groups[tile.group].color);
   content.append(band);
   if (!tile.price) {
-    content.append(node('p', '', specialDetails[tile.type] ?? `Pay ${euro(tile.amount)} to the bank when you land here.`));
+    const details = node('p', '', specialDetails[tile.type] ?? `Maksa pankille ${euro(tile.amount)}, kun saavut tähän ruutuun.`);
+    details.lang = 'fi';
+    content.append(details);
     return;
   }
   const asset = game?.assets[id];
@@ -841,7 +837,7 @@ function renderOffer() {
 
 byId('directory-button').addEventListener('click', () => {
   const content = openDialog('Board directory');
-  content.append(node('p', '', 'The spaces are listed clockwise, starting with START.'), deedList(board));
+  content.append(node('p', '', 'The spaces are listed clockwise from LÄHTÖ in the upper-left corner.'), deedList(board));
 });
 byId('post-button').addEventListener('click', () => viewTile(board.find(tile => tile.type === 'post').id));
 byId('event-button').addEventListener('click', () => viewTile(board.find(tile => tile.type === 'event').id));
@@ -850,7 +846,7 @@ byId('rules-button').addEventListener('click', () => {
   const rules = node('div', 'rules-grid');
   const sections = [
     ['Start a table', 'Two to six players join a private room. Everyone starts with €1,500. The host starts the game and turns follow join order.'],
-    ['Roll and buy', 'Roll two dice and move clockwise. Collect €200 when crossing START. Buy an unowned deed or send it to auction. Doubles earn another roll. Three consecutive doubles send you to Lockup.'],
+    ['Roll and buy', 'Roll two dice and move clockwise. Collect €200 when passing LÄHTÖ. Buy an unowned deed or send it to auction. Doubles earn another roll. Three consecutive doubles send you to Vankila.'],
     ['Collect rent and build', 'Visitors pay rent to the deed owner. A complete color group doubles undeveloped rent. Build evenly across a complete unmortgaged group. The fifth improvement replaces the four houses with a hotel.'],
     ['Trade and raise cash', 'During your turn, offer cash or deeds to another player. Sell improvements evenly at half price, then mortgage deeds for cash. Mortgaged deeds earn zero rent. Release a mortgage for the loan plus 10%.'],
     ['Pay debts and win', 'Debt is paid automatically when you raise enough cash. After 150 seconds on a decision, the game advances, auctions the deed, or resolves an unpaid debt as bankruptcy. Auction bids have 30 seconds. Three missed opening rolls eliminate a player. The last player remaining wins.'],
