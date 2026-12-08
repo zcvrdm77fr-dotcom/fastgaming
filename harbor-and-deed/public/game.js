@@ -1,5 +1,6 @@
-import { board, groups, groupTiles, jailIndex, settings } from './board.js?v=1.3.0';
-import { decks } from './cards.js?v=1.3.0';
+import { board, boardFor, groups, groupTiles, jailIndex, settings } from './board.js?v=1.4.0';
+import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.4.0';
+import { decksFor } from './cards.js?v=1.4.0';
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -40,14 +41,34 @@ export function makePlayer(name, credential, seat) {
   };
 }
 
-export function makeRoom(code, player, now) {
+export function validateOptions(input = {}, current = defaultOptions) {
+  requireThat(input && typeof input === 'object' && !Array.isArray(input), 'Virheelliset huoneasetukset.');
+  const result = {};
+  for (const [key, fallback] of Object.entries(defaultOptions)) {
+    const value = input[key] ?? current[key] ?? fallback;
+    if (typeof fallback === 'boolean') requireThat(typeof value === 'boolean', 'Virheellinen kytkimen arvo.');
+    if (key === 'maxPlayers') requireThat(Number.isInteger(value) && value >= 2 && value <= settings.maxPlayers, 'Valitse 2–8 pelaajaa.');
+    if (key === 'startingCash') requireThat(cashChoices.includes(value), 'Valitse sallittu aloitusraha.');
+    if (key === 'map') requireThat(typeof value === 'string' && Object.hasOwn(maps, value), 'Valitse tunnettu kartta.');
+    result[key] = value;
+  }
+  return result;
+}
+
+const tileAt = (game, id) => boardFor(roomOptions(game).map)[id];
+
+function dealDecks(map) {
+  return Object.fromEntries(Object.entries(decksFor(map)).map(([key, cards]) => [key, shuffle(cards.length)]));
+}
+
+export function makeRoom(code, player, now, options = defaultOptions, inviteKey = null) {
   return {
-    schema: 1, code, host: player.id, status: 'lobby', players: [player],
+    schema: 1, code, host: player.id, status: 'lobby', players: [player], options: validateOptions(options), inviteKey, vacationPot: 0,
     turn: null, round: 0, phase: 'lobby', dice: null, doubles: 0, repeat: false,
     deadline: null, purchase: null, auction: null, debt: null, offer: null, card: null,
     assets: {}, log: [], logId: 0, chat: [], chatId: 0, revision: 0, sequence: 0,
     winner: null, updatedAt: now,
-    decks: Object.fromEntries(Object.entries(decks).map(([key, cards]) => [key, shuffle(cards.length)])),
+    decks: dealDecks(options.map),
   };
 }
 
@@ -115,18 +136,26 @@ function moveForward(game, player, count) {
 export function rentFor(game, tile, diceTotal) {
   const asset = game.assets[tile.id];
   if (!asset || asset.mortgaged) return 0;
+  if (roomOptions(game).noJailRent && findPlayer(game, asset.owner)?.jail != null) return 0;
   const matching = board.filter(other => other.type === tile.type && game.assets[other.id]?.owner === asset.owner);
   if (tile.type === 'transport') return 25 * 2 ** (matching.length - 1);
   if (tile.type === 'utility') return diceTotal * (matching.length === 2 ? 10 : 4);
   if (asset.level) return tile.rents[asset.level];
   const monopoly = groupTiles[tile.group].every(other => game.assets[other.id]?.owner === asset.owner);
-  return tile.rents[0] * (monopoly ? 2 : 1);
+  return tile.rents[0] * (monopoly && roomOptions(game).doubleRent ? 2 : 1);
+}
+
+function payBank(game, player, amount) {
+  player.cash -= amount;
+  if (roomOptions(game).vacationCash) game.vacationPot = (game.vacationPot ?? 0) + amount;
 }
 
 function settle(game, player, obligation) {
   const { amount, creditor, reason, continuation } = obligation;
-  player.cash -= amount;
-  if (creditor) findPlayer(game, creditor).cash += amount;
+  if (creditor) {
+    player.cash -= amount;
+    findPlayer(game, creditor).cash += amount;
+  } else payBank(game, player, amount);
   addLog(game, `${player.name} paid ${money(amount)} for ${reason}.`);
   game.debt = null;
   if (continuation === 'releaseRoll') {
@@ -159,11 +188,23 @@ function checkDebt(game) {
 
 function drawCard(game, player, key, depth) {
   const order = game.decks[key];
-  const index = order.shift();
-  order.push(index);
-  const card = decks[key][index];
-  game.card = { title: card.title, text: card.text, deck: key };
-  addLog(game, `${player.name} nosti kortin ”${card.title}”. ${card.text}`);
+  const cards = decksFor(roomOptions(game).map)[key];
+  let card;
+  let property;
+  for (let attempt = 0; attempt < order.length; attempt++) {
+    const index = order.shift();
+    order.push(index);
+    const candidate = cards[index];
+    const owned = candidate.properties?.filter(id => game.assets[id]?.owner === player.id);
+    if (owned && !owned.length) continue;
+    card = candidate;
+    if (owned) property = tileAt(game, owned[randomBelow(owned.length)]).name;
+    break;
+  }
+  if (!card) return finishLanding(game);
+  const text = card.text.replace('{property}', property ?? '');
+  game.card = { title: card.title, text, deck: key, image: card.image ?? null };
+  addLog(game, `${player.name} nosti kortin ”${card.title}”. ${text}`);
   if (card.jail) return sendToJail(game, player);
   if (card.pardon) player.pardons++;
   if (card.cash > 0) player.cash += card.cash;
@@ -182,9 +223,14 @@ function drawCard(game, player, key, depth) {
 }
 
 function land(game, player, depth = 0) {
-  const tile = board[player.position];
+  const tile = tileAt(game, player.position);
   addLog(game, `${player.name} landed on ${tile.name}.`);
   if (tile.type === 'goToJail') return sendToJail(game, player);
+  if (tile.type === 'rest' && roomOptions(game).vacationCash && game.vacationPot > 0) {
+    player.cash += game.vacationPot;
+    addLog(game, `${player.name} sai Muumimailma Stashista ${money(game.vacationPot)}.`);
+    game.vacationPot = 0;
+  }
   if (tile.type === 'fee') return charge(game, player, tile.amount, tile.name);
   if ((tile.type === 'event' || tile.type === 'post') && depth < 8) return drawCard(game, player, tile.type, depth);
   if (tile.price) {
@@ -225,9 +271,9 @@ function roll(game, player, rollDice) {
 }
 
 function awardDeed(game, player, tileId, price) {
-  player.cash -= price;
+  payBank(game, player, price);
   game.assets[tileId] = { owner: player.id, level: 0, mortgaged: false };
-  addLog(game, `${player.name} bought ${board[tileId].name} for ${money(price)}.`);
+  addLog(game, `${player.name} bought ${tileAt(game, tileId).name} for ${money(price)}.`);
 }
 
 function advanceAuction(game) {
@@ -235,7 +281,7 @@ function advanceAuction(game) {
   const challengers = auction.bidders.filter(id => id !== auction.leader);
   if (!challengers.length) {
     if (auction.leader) awardDeed(game, findPlayer(game, auction.leader), auction.tile, auction.bid);
-    else addLog(game, `${board[auction.tile].name} received no bids.`);
+    else addLog(game, `${tileAt(game, auction.tile).name} received no bids.`);
     game.auction = null;
     return finishLanding(game);
   }
@@ -248,9 +294,10 @@ function advanceAuction(game) {
 function startAuction(game, player) {
   const tile = game.purchase;
   game.purchase = null;
+  if (!roomOptions(game).auctions) return finishLanding(game);
   game.offer = null;
   game.auction = { tile, bid: 0, leader: null, bidder: player.id, bidders: activePlayers(game).map(member => member.id) };
-  addLog(game, `${board[tile].name} is up for auction.`);
+  addLog(game, `${tileAt(game, tile).name} is up for auction.`);
   advanceAuction(game);
 }
 
@@ -265,7 +312,7 @@ const sellValue = tile => Math.floor(groups[tile.group].build / 2);
 
 function manageAsset(game, player, type, tileId) {
   const asset = game.assets[tileId];
-  const tile = board[tileId];
+  const tile = tileAt(game, tileId);
   requireThat(tile?.price && asset?.owner === player.id, 'You do not own that deed.');
   const set = tile.group ? groupTiles[tile.group] : [];
   const levels = set.map(other => game.assets[other.id]?.level ?? 0);
@@ -275,18 +322,19 @@ function manageAsset(game, player, type, tileId) {
   if (type === 'build') {
     requireThat(game.phase !== 'debt', 'Settle the debt before building.');
     requireThat(set.length && set.every(other => owns(game, other, player) && !game.assets[other.id].mortgaged), 'Own the entire unmortgaged color group to build.');
-    requireThat(asset.level < 5 && asset.level === Math.min(...levels), 'Build evenly across the color group, up to one hotel per deed.');
+    requireThat(asset.level < 5 && (!roomOptions(game).evenBuild || asset.level === Math.min(...levels)), 'Build evenly across the color group, up to one hotel per deed.');
     const cost = groups[tile.group].build;
     requireThat(player.cash >= cost, 'Not enough cash to build.');
-    player.cash -= cost;
+    payBank(game, player, cost);
     asset.level++;
     detail = asset.level === 5 ? 'built a hotel at' : 'built a house at';
   } else if (type === 'sellBuilding') {
-    requireThat(asset.level > 0 && asset.level === Math.max(...levels), 'Sell evenly, starting with a most-developed deed.');
+    requireThat(asset.level > 0 && (!roomOptions(game).evenBuild || asset.level === Math.max(...levels)), 'Sell evenly, starting with a most-developed deed.');
     player.cash += sellValue(tile);
     asset.level--;
     detail = 'sold an improvement at';
   } else if (type === 'mortgage') {
+    requireThat(roomOptions(game).mortgage, 'Panttaus on pois käytöstä.');
     requireThat(!asset.mortgaged && levels.every(level => level === 0), 'Sell all improvements in the color group before mortgaging.');
     asset.mortgaged = true;
     player.cash += loan;
@@ -294,7 +342,7 @@ function manageAsset(game, player, type, tileId) {
   } else {
     requireThat(game.phase !== 'debt' && asset.mortgaged && player.cash >= release, `Release a mortgage for ${money(release)} after settling any debt.`);
     asset.mortgaged = false;
-    player.cash -= release;
+    payBank(game, player, release);
     detail = 'released the mortgage on';
   }
   addLog(game, `${player.name} ${detail} ${tile.name}.`);
@@ -305,7 +353,7 @@ function tradeSide(game, player, cash, deeds) {
   requireThat(Number.isSafeInteger(cash) && cash >= 0 && cash <= player.cash, 'A player cannot offer more cash than they have.');
   requireThat(Array.isArray(deeds) && deeds.length <= board.length && new Set(deeds).size === deeds.length, 'Choose each trade deed once.');
   for (const id of deeds) {
-    const tile = Number.isInteger(id) ? board[id] : null;
+    const tile = Number.isInteger(id) ? tileAt(game, id) : null;
     requireThat(tile?.price && owns(game, tile, player), 'A trade includes a deed the player does not own.');
     requireThat(!tile.group || groupTiles[tile.group].every(other => !game.assets[other.id]?.level), 'Sell all improvements in a color group before trading a deed from it.');
   }
@@ -354,7 +402,7 @@ function bankrupt(game, player) {
   for (const [id, asset] of Object.entries(game.assets)) {
     if (asset.owner !== player.id) continue;
     if (creditor) {
-      if (asset.level) player.cash += asset.level * sellValue(board[id]);
+      if (asset.level) player.cash += asset.level * sellValue(tileAt(game, id));
       asset.level = 0;
       asset.owner = creditor.id;
     } else {
@@ -374,7 +422,7 @@ function bankrupt(game, player) {
 
 export function joinRoom(game, player) {
   requireThat(game.status === 'lobby', 'This game has already started.', 409);
-  requireThat(game.players.length < settings.maxPlayers, 'This room is full.', 409);
+  requireThat(game.players.length < roomOptions(game).maxPlayers, 'This room is full.', 409);
   requireThat(!game.players.some(member => member.name.toLocaleLowerCase() === player.name.toLocaleLowerCase()), 'That name is already in this room.', 409);
   game.players.push(player);
   addLog(game, `${player.name} joined the room.`);
@@ -385,9 +433,29 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
   requireThat(player, 'Your seat is no longer available.', 403);
   game.now = now;
   try {
+    if (['configure', 'addBot', 'removeBot', 'start'].includes(action.type)) {
+      requireThat(game.status === 'lobby' && game.host === player.id, 'Vain huoneen vetäjä voi tehdä tämän aulassa.', 403);
+    }
+    const options = roomOptions(game);
+    if (action.type === 'configure') {
+      const updated = validateOptions(action.options, options);
+      requireThat(updated.maxPlayers >= game.players.length, 'Pelaajaraja ei voi olla nykyistä pelaajamäärää pienempi.');
+      requireThat(updated.allowBots || !game.players.some(member => member.bot), 'Poista botit ennen kuin suljet bottiasetuksen.');
+      if (updated.map !== options.map) game.decks = dealDecks(updated.map);
+      game.options = updated;
+      return;
+    }
+    if (action.type === 'addBot') return addBot(game);
+    if (action.type === 'removeBot') {
+      requireThat(game.players.some(member => member.id === action.target && member.bot), 'Valitse poistettava botti.');
+      game.players = game.players.filter(member => member.id !== action.target);
+      return;
+    }
     if (action.type === 'start') {
-      requireThat(game.status === 'lobby' && game.host === player.id, 'Only the host can start the game.', 403);
-      requireThat(game.players.length >= 2, 'Invite at least one other player.');
+      if (game.players.length === 1 && options.allowBots) addBot(game);
+      requireThat(game.players.length >= 2, 'Kutsu vähintään yksi kaveri.');
+      if (options.randomOrder) game.players = shuffle(game.players.length).map(index => game.players[index]);
+      for (const member of game.players) member.cash = options.startingCash;
       game.status = 'playing';
       addLog(game, 'The game began.');
       return advanceTurn(game);
@@ -395,13 +463,16 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
     if (action.type === 'leave') {
       requireThat(game.status === 'lobby', 'You can leave a seat before the game begins.');
       game.players = game.players.filter(member => member !== player);
-      if (game.host === player.id) game.host = game.players[0]?.id ?? null;
+      if (game.host === player.id) {
+        game.host = game.players.find(member => !member.bot)?.id ?? null;
+        if (!game.host) game.players = [];
+      }
       addLog(game, `${player.name} left the room.`);
       return;
     }
     if (action.type === 'host') {
       const next = findPlayer(game, action.target);
-      requireThat(game.status === 'lobby' && game.host === player.id && next && next !== player, 'Choose another player in your lobby.');
+      requireThat(game.status === 'lobby' && game.host === player.id && next && next !== player && !next.bot, 'Choose another player in your lobby.');
       game.host = next.id;
       addLog(game, `${next.name} is now hosting.`);
       return;
@@ -436,7 +507,7 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
       return setPhase(game, 'roll');
     }
     if (game.phase === 'purchase' && action.type === 'buy') {
-      const tile = board[game.purchase];
+      const tile = tileAt(game, game.purchase);
       requireThat(player.cash >= tile.price, 'Not enough cash to buy this deed.');
       awardDeed(game, player, tile.id, tile.price);
       game.purchase = null;
@@ -449,6 +520,49 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
   } finally {
     delete game.now;
   }
+}
+
+function addBot(game) {
+  requireThat(roomOptions(game).allowBots, 'Ota botit käyttöön huoneasetuksista.');
+  requireThat(game.players.length < roomOptions(game).maxPlayers, 'Huone on täynnä.', 409);
+  const seat = Array.from({ length: settings.maxPlayers }, (_, index) => index)
+    .find(index => !game.players.some(member => member.seat === index));
+  let number = seat + 1;
+  while (game.players.some(member => member.name.toLocaleLowerCase() === `botti ${number}`)) number++;
+  const bot = { ...makePlayer(`Botti ${number}`, null, seat), bot: true };
+  joinRoom(game, bot);
+}
+
+export function playBotDecision(game, now) {
+  if (game.status !== 'playing') return false;
+  const actor = game.phase === 'auction' ? findPlayer(game, game.auction.bidder) : activePlayer(game);
+  if (game.offer && findPlayer(game, game.offer.to)?.bot) {
+    applyAction(game, game.offer.to, { type: 'declineTrade', offerId: game.offer.id }, now);
+    return true;
+  }
+  if (!actor?.bot) return false;
+  let action;
+  if (game.phase === 'auction') {
+    const amount = game.auction.bid + 10;
+    const tile = tileAt(game, game.auction.tile);
+    action = { type: amount <= Math.min(actor.cash - 100, tile.price * .8) ? 'bid' : 'passBid', amount };
+  } else if (game.phase === 'purchase') {
+    action = { type: actor.cash >= tileAt(game, game.purchase).price + 100 ? 'buy' : 'auction' };
+  } else if (game.phase === 'debt') {
+    const owned = Object.entries(game.assets).filter(([, asset]) => asset.owner === actor.id);
+    const building = owned.find(([id, asset]) => asset.level && (!roomOptions(game).evenBuild
+      || groupTiles[tileAt(game, id).group].every(tile => (game.assets[tile.id]?.level ?? 0) <= asset.level)));
+    const mortgage = roomOptions(game).mortgage && owned.find(([id, asset]) => {
+      const group = tileAt(game, id).group;
+      return !asset.mortgaged && (!group || groupTiles[group].every(tile => !game.assets[tile.id]?.level));
+    });
+    action = building ? { type: 'sellBuilding', tileId: Number(building[0]) }
+      : mortgage ? { type: 'mortgage', tileId: Number(mortgage[0]) } : { type: 'bankrupt' };
+  } else {
+    action = { type: game.phase === 'roll' ? 'roll' : 'end' };
+  }
+  applyAction(game, actor.id, action, now);
+  return true;
 }
 
 export function expireDecision(game, now) {

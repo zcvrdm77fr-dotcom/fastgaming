@@ -8,6 +8,17 @@ export const decks = {
     { title: 'Vastatuuli Luonnonmaalla', text: 'Vastatuuli hidastaa matkaa Luonnonmaalla. Siirry kolme ruutua taaksepäin.', back: 3 },
     { title: 'Vanhankaupungin kunnostus', text: 'Osallistu Naantalin Vanhankaupungin kunnostukseen. Maksa 25 € jokaisesta talostasi ja 100 € jokaisesta hotellistasi.', repairs: true },
     { title: 'Naantalin kesäkauden avaus', text: 'Siirry takaisin LÄHTÖ-ruutuun ja saat 200 €.', move: 0 },
+    { title: 'Upi otti juoksut', text: 'Upi otti juoksut Kultarannasta ja toi sinulle 50 €.', cash: 50, image: 'upi.webp' },
+    { title: 'Naantalin lokki sai sataman avaimen', text: 'Sataman lokki vaatii avaimesta lunnaat. Maksa 25 €.', cash: -25, image: 'lokki.webp' },
+    { title: 'Muumijuna kääntyi väärästä risteyksestä', text: 'Kuski kysyy sinulta tietä. Saat 30 € reittiavusta.', cash: 30 },
+    { title: 'Ravintolan veromätkyt', text: 'Pelin verottaja huomasi, että ravintolasi {property} kiersi veroja. Maksa 200 €.', cash: -200, properties: [19, 21, 22] },
+    { title: 'Viiden tähden arvostelu', text: 'Ravintolasi {property} sai loistavia arvosteluja. Saat 50 € extraa myynnistä.', cash: 50, properties: [19, 21, 22] },
+    { title: 'Yöllinen ryöstö', text: 'Kohteessa {property} kävi varkaita pelin yönä. Menetät 50 €.', cash: -50, properties: [7, 16, 34] },
+    { title: 'Mökkivieraiden kiitos', text: 'Kohteesi {property} vieraat jättivät sinulle 60 € kiitokseksi.', cash: 60, properties: [7, 16, 34] },
+    { title: 'Venäjän hyökkäyshälytys', text: 'Pelin hyökkäyshälytys aiheuttaa varautumiskuluja kohteessa {property}. Maksa 150 €.', cash: -150, properties: [24, 25, 32] },
+    { title: 'Kultarannan valtiovierailu', text: 'Kohteessa {property} järjestetty vierailu toi 120 € tuloja.', cash: 120, properties: [24, 25, 32] },
+
+
   ],
   post: [
     { title: 'Vanhankaupungin torimyynti', text: 'Saat Naantalin Vanhankaupungin torimyynnistä 100 €.', cash: 100 },
@@ -20,3 +31,14 @@ export const decks = {
     { title: 'Myrsky Naantalin rannassa', text: 'Maksa 65 € myrskyn jälkien siivoamiseen Naantalin rannassa.', cash: -65 },
   ],
 };
+
+const islandDecks = {
+  event: decks.event.map((card, index) => index === 2
+    ? { title: 'Rymättylän silakkabingon päävoitto', text: 'Silakka, jonka numerot osuvat kohdalleen. Saat 75 €.', cash: 75 }
+    : card),
+  post: decks.post.map((card, index) => index === 2
+    ? { title: 'Velkuan laiturille tullut ylläripaketti', text: 'Paketista löytyi 40 € ja yksinäinen villasukka.', cash: 40 }
+    : card),
+};
+
+export const decksFor = map => map === 'islands' ? islandDecks : decks;

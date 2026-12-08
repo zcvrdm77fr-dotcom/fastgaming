@@ -9,9 +9,9 @@ import { join } from 'node:path';
 
 const token = () => randomBytes(32).toString('hex');
 
-async function launch(path) {
-  const child = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DB_PATH: path, PUBLIC_ORIGIN: '', RENDER_EXTERNAL_URL: '' },
+async function launch(path, shared = false) {
+  const child = spawn(process.execPath, [shared ? '../railway.mjs' : 'server/index.js'], {
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DB_PATH: path, HARBOR_DB_PATH: path, DATA_DIR: path + '-kortteli', PUBLIC_ORIGIN: '', RENDER_EXTERNAL_URL: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const stopped = once(child, 'exit');
@@ -81,10 +81,7 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     const home = await fetch(app.origin + '/');
     assert.equal(home.status, 200);
     assert.match(await home.text(), /Harbor &amp; Deed/);
-    const assets = [
-      '/app.js', '/board.js', '/style.css', '/naantali.webp', '/favicon.ico',
-      '/peer-transport.js', '/browser-room.js', '/game.js', '/cards.js', '/room-state.js',
-    ];
+    const assets = ['/app.js', '/board.js', '/options.js', '/style.css', '/favicon.ico', '/memes/upi.webp', '/memes/lokki.webp'];
     await Promise.all(assets.map(async asset => {
       const result = await fetch(app.origin + asset, { method: 'HEAD' });
       assert.equal(result.status, 200, asset);
@@ -101,16 +98,19 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     const createRetry = await post(app.origin, '/api/rooms', { token: hostToken });
     assert.equal(createRetry.state.code, host.state.code);
     const guestToken = token();
-    const guest = await post(app.origin, room + '/join', { name: '  ', token: guestToken });
+    const blocked = await post(app.origin, room + '/join', { token: guestToken });
+    assert.equal(blocked.status, 403);
+    const invite = host.state.inviteKey;
+    const guest = await post(app.origin, room + '/join', { name: '  ', token: guestToken, invite });
     assert.equal(guest.status, 201);
     assert.equal(guest.state.players[1].name, 'Pelaaja 2');
-    const guestRetry = await post(app.origin, room + '/join', { name: '  ', token: guestToken });
+    const guestRetry = await post(app.origin, room + '/join', { name: '  ', token: guestToken, invite });
     assert.equal(guestRetry.playerId, guest.playerId);
     for (const name of ['Sofia', 'Elias', 'Olivia', 'Onni']) {
-      const member = await post(app.origin, room + '/join', { name, token: token() });
+      const member = await post(app.origin, room + '/join', { name, token: token(), invite });
       assert.equal(member.status, 201);
     }
-    const seventh = await post(app.origin, room + '/join', { name: 'Emilia', token: token() });
+    const seventh = await post(app.origin, room + '/join', { name: 'Emilia', token: token(), invite });
     assert.equal(seventh.status, 409);
     const rejected = await fetch(app.origin + room + '/stream', { headers: { Authorization: `Bearer ${token()}` } });
     assert.equal(rejected.status, 401);
@@ -154,6 +154,41 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     assert.deepEqual(persisted.players, rolled.players);
   } finally {
     for (const stream of streams) stream.close();
+    await app.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('the shared Railway entry point serves Kortteli and allows only the configured Pages origin', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'fastgaming-test-'));
+  const app = await launch(join(dir, 'game.sqlite'), true);
+  const pages = 'https://zcvrdm77fr-dotcom.github.io';
+  const base = app.origin + '/harbor-and-deed';
+  try {
+    assert.equal((await (await fetch(app.origin + '/api/status')).json()).game, 'kortteli');
+    const health = await fetch(base + '/healthz', { headers: { Origin: pages } });
+    assert.equal(health.status, 200);
+    assert.equal(health.headers.get('access-control-allow-origin'), pages);
+    assert.equal((await health.json()).game, 'harbor-and-deed');
+    const preflight = await fetch(base + '/api/rooms', { method: 'OPTIONS', headers: { Origin: pages } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), pages);
+    const publicRoom = await fetch(base + '/api/rooms', {
+      method: 'POST', headers: { Origin: pages, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: token(), options: { maxPlayers: 8, privateRoom: false, map: 'islands' } }),
+    });
+    assert.equal(publicRoom.status, 201);
+    assert.equal(publicRoom.headers.get('access-control-allow-origin'), pages);
+    const created = await publicRoom.json();
+    const lobby = await (await fetch(base + '/api/rooms', { headers: { Origin: pages } })).json();
+    assert.equal(lobby.rooms[0].code, created.state.code);
+    assert.equal(lobby.rooms[0].maxPlayers, 8);
+    assert.equal(lobby.rooms[0].inviteKey, undefined);
+    const denied = await fetch(base + '/api/rooms', { headers: { Origin: 'https://example.com' } });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get('access-control-allow-origin'), null);
+  } finally {
     await app.stop();
     await rm(dir, { recursive: true, force: true });
   }

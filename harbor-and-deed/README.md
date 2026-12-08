@@ -1,12 +1,14 @@
 # Harbor & Deed
 
-Harbor & Deed is an original property-trading browser game set in Naantali, Finland. Two to six players share a 36-space board, buy and develop deeds, negotiate deals, and race to become the last solvent player. The game uses a custom visual identity and an original illustration of the waterfront.
+Harbor & Deed is an original property-trading browser game set in Naantali, Finland. Two to eight players share a 36-space board, buy and develop deeds, negotiate deals, and race to become the last solvent player. The game uses a custom visual identity and a compact layout designed for small screens.
 
 ## Pelaa selaimessa
 
-Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.3.1). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
+Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.4.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
 
-Pages-versiossa huoneen luojan selain ylläpitää pelitilaa. Pidä luojan pelivälilehti auki, ja lataa sama välilehti tarvittaessa uudelleen. Peli käyttää [PeerJS Cloudia](https://peerjs.com/server/cloud) yhteyden muodostamiseen ja WebRTC:tä pelitilan välittämiseen. Toisinaan rajoitettu verkko estää suoran selainyhteyden.
+GitHub Pagesin peli käyttää fastgamingin Railway-palvelua osoitepolussa `/harbor-and-deed`. Huoneen vetäjä voi valita Classic- tai Saaristokierros-kartan ja muuttaa sääntöjä ennen pelin alkua. Yksityiseen huoneeseen tarvitaan koko kutsulinkki. Julkiset aulat näkyvät **Avoimet huoneet** ‑listassa.
+
+Muumimailma Stashin pottiasetus ohjaa verot, sakot ja muut pankille oikeasti maksetut rahat potiksi. Pelaajien keskinäiset vuokrat ja kauppamaksut menevät edelleen suoraan maksun saajalle. Ruudulle saapuva pelaaja saa potin.
 
 ## Run locally
 
@@ -24,9 +26,13 @@ Jos pelaatte samalla lähiverkolla, avaa pelipöytä palvelinkoneen lähiverkko-
 
 The app uses Node.js built-ins with zero third-party runtime dependencies. Run `npm test` to verify the rules and synchronization. Use `npm run dev` to restart the process when loaded server or shared modules change. Refresh the browser to see frontend edits.
 
-## Host the Node.js server
+## Railway-julkaisu
 
-For play outside your local network, run the Node process behind an HTTPS reverse proxy. Forward the configured port and serve the frontend and API on the same origin. Allow streaming HTTP responses on `/api/rooms/*/stream`, disable proxy buffering for that path, and use an idle timeout longer than the 15-second stream heartbeat. Mount a persistent filesystem for the SQLite directory. Run a single application process against that database.
+Yhdistetty palvelu käynnistyy repon juuresta komennolla `npm start`. Railway-palvelun lähde on repon `main`-haara, juurihakemisto on `/` ja käyttöön otetaan juuren `Dockerfile` ja `railway.json`. Nykyinen verkkotunnus, portti ja tallennuslevy säilytetään.
+
+Korttelin reitit pysyvät palvelimen juuressa. Harbor & Deedin reitit ovat osoitepolussa `/harbor-and-deed`. Pelien tallenteet ovat eri tiedostoissa. Jos Railway ilmoittaa liitetyn levyn muuttujassa `RAILWAY_VOLUME_MOUNT_PATH`, Harbor & Deed tallentaa sen `harbor-and-deed/`-alikansioon. `HARBOR_DB_PATH` asettaa tarvittaessa erillisen SQLite-polun. Palvelulle riittää yksi instanssi.
+
+Tarkista julkaisun jälkeen `/api/status` (Kortteli), `/harbor-and-deed/healthz` (Harbor & Deed), ja kokeile Pagesin kutsulinkkiä eri selainprofiileista.
 
 ### Environment variables
 
@@ -43,8 +49,8 @@ The server persists accepted actions before broadcasting them. SQLite uses WAL a
 
 ## Play
 
-- **Move clockwise.** Everyone starts with €1,500 and receives €200 for passing LÄHTÖ in the upper-left corner. Doubles earn another roll. Three consecutive doubles send you directly to Vankila.
-- **Buy and auction.** Buy an unowned deed when you land there or put it up for auction. The auction opens at €10, proceeds in seating order, and bids increase by at least €10. Passing removes a player from that auction. The bank retains an unsold deed.
+- **Move clockwise.** By default everyone starts with €1,500 and receives €200 for passing LÄHTÖ in the upper-left corner. Doubles earn another roll. Three consecutive doubles send you directly to Vankila.
+- **Buy and auction.** Buy an unowned deed when you land there or put it up for auction when auctions are enabled. The auction opens at €10, proceeds in seating order, and bids increase by at least €10. Passing removes a player from that auction. The bank retains an unsold deed.
 - **Collect and build.** Another player landing on an unmortgaged deed pays rent. A complete color group doubles undeveloped property rent. Build and sell improvements evenly across the group. Build level five converts four houses to a hotel. Transport rent starts at €25 and doubles for each additional transport deed you hold. Utility rent is four times the landing roll for one utility or ten times the roll when you own both.
 - **Trade and mortgage.** On your turn, offer cash or deeds to another player. Sell a deed by offering it for cash. Sell all improvements in a group before trading or mortgaging one of its deeds. A mortgage pays half the deed's price. Releasing it costs that principal plus 10%, rounded up to a whole euro. Mortgaged deeds may be traded with their mortgages attached.
 - **Leave Vankila.** Pay €50, play a Vara-avain from Posti, or roll doubles. On a third failed attempt, pay bail and move with that same roll. Visiting Vankila through regular movement carries no penalty.
@@ -61,7 +67,7 @@ Select a board space for its deed, purchase price, rent schedule, and available 
 | `public/index.html`, `public/style.css`, `public/app.js` | Interface, responsive square board, room lobby, controls, chat, and state updates |
 | `public/board.js` | Shared board definition, name and valuation order, tile metadata, and token styles |
 | `public/game.js`, `public/cards.js` | Authoritative rules and themed event decks |
-| `public/browser-room.js`, `public/peer-transport.js` | Browser-hosted rooms and WebRTC synchronization on GitHub Pages |
+| `public/options.js` | Lobby defaults, room settings, and map catalogue |
 | `server/index.js` | Room service, authenticated HTTP commands, live SSE snapshots, rate limits, timers, and SQLite persistence |
 | `test/` | Deterministic gameplay tests and real HTTP/SSE integration tests |
 
@@ -73,6 +79,4 @@ Select a board space for its deed, purchase price, rent schedule, and available 
 - **Single writer.** One process owns the room timer and in-memory state, and commits each snapshot to SQLite before broadcasting. Horizontal scaling would require shared room ownership, timed transitions, and cross-instance event delivery.
 - **Test coverage.** `npm test` exercises the exact board order, buying and renting, developments, mortgages, auctions, trading out of debt, Vankila, cards, and elimination. The integration test opens live streams for separate clients, joins a six-player room, creates and joins with optional names, rejects an extra seat and unauthorized actions, checks duplicate-action handling and chat, and reconnects after restarting the Node process.
 
-The visual asset `public/naantali.webp` is an AI-generated illustration commissioned for this game.
-
-The browser transport includes PeerJS 1.5.5 under the [MIT license](public/vendor/peerjs-LICENSE.txt).
+The Upi card uses the supplied meme image. The gull card uses an original AI-generated image.

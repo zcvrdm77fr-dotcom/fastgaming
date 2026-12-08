@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { board, groupTiles, jailIndex, tilePosition } from '../public/board.js';
-import { applyAction, expireDecision, joinRoom, makePlayer, makeRoom, rentFor } from '../public/game.js';
+import { board, boardFor, groupTiles, jailIndex, tilePosition } from '../public/board.js';
+import { applyAction, expireDecision, joinRoom, makePlayer, makeRoom, playBotDecision, rentFor } from '../public/game.js';
+
+import { decks } from '../public/cards.js';
 
 function setup(...names) {
   const players = names.map((name, seat) => makePlayer(name, `hash-${seat}`, seat));
@@ -206,4 +208,76 @@ test('transport and utility rents depend on holdings and the landing roll', () =
   assert.equal(rentFor(game, board[11], 6), 60);
   game.assets[11].mortgaged = true;
   assert.equal(rentFor(game, board[11], 6), 0);
+});
+
+
+test('ownership cards name the current deed, skip ineligible cards and fund the stash', () => {
+  const { game, players: [ada], click } = setup('Ada', 'Ben');
+  const index = title => decks.event.findIndex(card => card.title === title);
+  const tax = index('Ravintolan veromätkyt');
+  const upi = index('Upi otti juoksut');
+  ada.position = 15;
+  game.decks.event = [tax, upi];
+  click(ada, 'roll', {}, [2, 3]);
+  assert.equal(ada.cash, 1550);
+  assert.equal(game.card.image, 'upi.webp');
+
+  game.phase = 'roll';
+  ada.position = 15;
+  game.assets[22] = deed(ada);
+  game.decks.event = [tax, upi];
+  click(ada, 'roll', {}, [2, 3]);
+  assert.match(game.card.text, /Nakepi/);
+  assert.equal(ada.cash, 1350);
+  assert.equal(game.vacationPot, 200);
+
+  game.phase = 'roll';
+  ada.position = 15;
+  click(ada, 'roll', {}, [1, 2]);
+  assert.equal(board[ada.position].name, 'Muumimailma Stash');
+  assert.equal(ada.cash, 1550);
+  assert.equal(game.vacationPot, 0);
+});
+
+test('host settings select the alternate map, starting cash, 8 seats and optional bots', () => {
+  const ada = makePlayer('Ada', 'a', 0);
+  const game = makeRoom('A1B2C3D4E5F6', ada, 1000);
+  applyAction(game, ada.id, {
+    type: 'configure',
+    options: { maxPlayers: 8, startingCash: 2500, map: 'islands', auctions: false, allowBots: true },
+  }, 2000);
+  assert.equal(boardFor(game.options.map)[21].name, 'Naantalin Kaivohuone');
+  assert.equal(boardFor(game.options.map)[2].type, 'event');
+  for (let seat = 1; seat < 7; seat++) joinRoom(game, makePlayer(`Pelaaja ${seat}`, `hash-${seat}`, seat));
+  applyAction(game, ada.id, { type: 'addBot' }, 2000);
+  assert.equal(game.players.length, 8);
+  assert.throws(() => joinRoom(game, makePlayer('Ninth', 'n', 8)), /full/);
+  applyAction(game, ada.id, { type: 'start' }, 2000);
+  assert.ok(game.players.every(player => player.cash === 2500));
+  const bot = game.players.find(player => player.bot);
+  game.turn = bot.id;
+  assert.equal(playBotDecision(game, 3000), true);
+  assert.equal(game.dice.length, 2);
+});
+
+test('rent, auctions, mortgages and even building respect the room toggles', () => {
+  const { game, players: [ada, ben], click } = setup('Ada', 'Ben');
+  game.options = { ...game.options, doubleRent: false, noJailRent: true, mortgage: false, evenBuild: false, auctions: false };
+  game.assets[1] = deed(ada);
+  game.assets[3] = deed(ada);
+  assert.equal(rentFor(game, board[3], 7), 4);
+  ada.jail = 0;
+  assert.equal(rentFor(game, board[3], 7), 0);
+  ada.jail = null;
+  assert.throws(() => click(ada, 'mortgage', { tileId: 1 }), /pois käytöstä/);
+  click(ada, 'build', { tileId: 1 });
+  click(ada, 'build', { tileId: 1 });
+  assert.equal(game.assets[1].level, 2);
+  game.turn = ben.id;
+  ben.position = 2;
+  click(ben, 'roll', {}, [1, 2]);
+  click(ben, 'auction');
+  assert.equal(game.phase, 'end');
+  assert.equal(game.auction, null);
+  assert.equal(game.assets[5], undefined);
 });

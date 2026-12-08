@@ -5,14 +5,16 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { settings } from '../public/board.js';
+import { roomOptions } from '../public/options.js?v=1.4.0';
 import { appendChat, displayName, publicState } from '../public/room-state.js';
-import { applyAction, expireDecision, GameError, joinRoom, makePlayer, makeRoom, requireThat } from '../public/game.js?v=1.3.0';
+import { applyAction, expireDecision, GameError, joinRoom, makePlayer, makeRoom, playBotDecision, requireThat } from '../public/game.js?v=1.4.0';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? '0.0.0.0';
 const appUrl = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL;
 const origin = appUrl ? new URL(appUrl).origin : null;
+const pagesOrigin = process.env.HARBOR_PAGES_ORIGIN ? new URL(process.env.HARBOR_PAGES_ORIGIN).origin : null;
 const trustProxy = process.env.TRUST_PROXY === '1';
 const dbPath = process.env.DB_PATH === ':memory:' ? ':memory:' : resolve(process.env.DB_PATH ?? `${root}/data/harbor.sqlite`);
 const maxRooms = Number(process.env.MAX_ROOMS ?? 500);
@@ -47,11 +49,9 @@ const staticTypes = {
   '/': 'text/html; charset=utf-8',
   '/app.js': 'text/javascript; charset=utf-8',
   '/board.js': 'text/javascript; charset=utf-8',
-  '/peer-transport.js': 'text/javascript; charset=utf-8',
-  '/browser-room.js': 'text/javascript; charset=utf-8',
-  '/game.js': 'text/javascript; charset=utf-8',
-  '/cards.js': 'text/javascript; charset=utf-8',
-  '/room-state.js': 'text/javascript; charset=utf-8',
+  '/options.js': 'text/javascript; charset=utf-8',
+  '/memes/upi.webp': 'image/webp',
+  '/memes/lokki.webp': 'image/webp',
   '/style.css': 'text/css; charset=utf-8',
   '/naantali.webp': 'image/webp',
   '/favicon.ico': 'image/x-icon',
@@ -179,12 +179,21 @@ function syncExpired(room, now) {
   return next;
 }
 
-const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
+export async function handleHarborRequest(req, res) {
   try {
     const path = new URL(req.url, 'http://localhost').pathname;
     const method = req.method;
     const ip = address(req);
-    if ((method === 'GET' || method === 'HEAD') && path === '/healthz') return send(res, 200, { ok: true });
+    const browserOrigin = req.headers.origin;
+    const external = Boolean(pagesOrigin && browserOrigin === pagesOrigin);
+    if (external) {
+      res.setHeader('Access-Control-Allow-Origin', pagesOrigin);
+      res.setHeader('Access-Control-Expose-Headers', 'Date');
+      res.setHeader('Vary', 'Origin');
+    }
+    if ((method === 'GET' || method === 'HEAD') && path === '/healthz') {
+      return send(res, 200, { ok: true, game: 'harbor-and-deed' });
+    }
     if ((method === 'GET' || method === 'HEAD') && Object.hasOwn(staticTypes, path)) {
       const file = path === '/' ? 'index.html' : path.slice(1);
       const data = readFileSync(`${root}/public/${file}`);
@@ -195,13 +204,32 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
       return res.end(method === 'HEAD' ? undefined : data);
     }
     const route = path.match(/^\/api\/rooms\/([0-9a-f]{12})\/(join|stream|action|chat)$/i);
-    const create = path === '/api/rooms' && method === 'POST';
-    requireThat(create || route, 'Page not found.', 404);
+    const create = path === '/api/rooms';
+    requireThat(create || route, 'Sivua ei löytynyt.', 404);
     allow(`ip:${ip}`, 360);
-    const browserOrigin = req.headers.origin;
     const expectedOrigin = origin ?? `${req.socket.encrypted ? 'https' : 'http'}://${req.headers.host}`;
-    requireThat(req.headers['sec-fetch-site'] !== 'cross-site' && (!browserOrigin || browserOrigin === expectedOrigin), 'Request must originate from the game site.', 403);
+    requireThat(external || (req.headers['sec-fetch-site'] !== 'cross-site' && (!browserOrigin || browserOrigin === expectedOrigin)),
+      'Pyyntö ei tullut pelisivulta.', 403);
+    if (method === 'OPTIONS' && external) {
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': create ? 'GET, POST' : route[2].toLowerCase() === 'stream' ? 'GET' : 'POST',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Max-Age': '600',
+      });
+      return res.end();
+    }
+    if (create && method === 'GET') {
+      const openRooms = [...rooms.values()]
+        .filter(room => room.status === 'lobby' && room.players.length > 0 && !roomOptions(room).privateRoom && room.players.length < roomOptions(room).maxPlayers)
+        .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 30)
+        .map(room => ({
+          code: room.code, players: room.players.length, maxPlayers: roomOptions(room).maxPlayers,
+          map: roomOptions(room).map, host: room.players.find(player => player.id === room.host)?.name ?? '',
+        }));
+      return send(res, 200, { rooms: openRooms });
+    }
     if (create) {
+      requireThat(method === 'POST', 'Toimintoa ei tueta.', 405);
       allow(`create:${ip}`, 12);
       const input = await body(req);
       const name = displayName(input.name);
@@ -213,7 +241,7 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
       let code;
       do { code = randomBytes(6).toString('hex').toUpperCase(); } while (rooms.has(code));
       const player = makePlayer(name, credential, 0);
-      const room = makeRoom(code, player, Date.now());
+      const room = makeRoom(code, player, Date.now(), input.options, randomBytes(16).toString('hex'));
       commit(room);
       return send(res, 201, sessionData(room, player));
     }
@@ -221,7 +249,7 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
     const code = route[1].toUpperCase();
     const operation = route[2].toLowerCase();
     requireThat(method === (operation === 'stream' ? 'GET' : 'POST'), 'Method not allowed.', 405);
-    requireThat(rooms.has(code), 'Room not found. Check the invitation link.', 404);
+    requireThat(rooms.has(code), 'Huonetta ei löytynyt. Tarkista kutsulinkki.', 404);
     if (operation === 'stream') {
       const room = rooms.get(code);
       return openStream(res, room, authenticate(room, req));
@@ -236,6 +264,8 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
       const credential = digest(input.token);
       const existing = room.players.find(player => player.credential === credential);
       if (existing) return send(res, 200, sessionData(room, existing));
+      requireThat(!roomOptions(room).privateRoom || !room.inviteKey || input.invite === room.inviteKey,
+        'Tähän yksityiseen huoneeseen tarvitaan koko kutsulinkki.', 403);
       room = structuredClone(room);
       const seat = Array.from({ length: settings.maxPlayers }, (_, index) => index)
         .find(index => !room.players.some(member => member.seat === index));
@@ -261,6 +291,7 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
     }
     requireThat(typeof input.type === 'string', 'Choose an action.');
     const next = structuredClone(room);
+    if (input.type === 'configure') next.inviteKey ??= randomBytes(16).toString('hex');
     applyAction(next, player.id, input, Date.now());
     commit(next);
     return send(res, 200, { state: publicState(next) });
@@ -271,9 +302,7 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
     send(res, error instanceof GameError ? error.status : 500,
       { error: error instanceof GameError ? error.message : 'Something went wrong on the server.' });
   }
-});
-server.maxConnections = maxRooms * settings.maxPlayers * (maxStreams + 1) + 128;
-server.on('clientError', (_error, socket) => socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'));
+}
 
 function sweep() {
   const now = Date.now();
@@ -284,7 +313,11 @@ function sweep() {
       deleteRoom.run(code);
       rooms.delete(code);
     } else {
-      syncExpired(room, now);
+      const current = syncExpired(room, now);
+      if (current.status === 'playing' && current.players.some(player => player.bot && !player.bankrupt)) {
+        const next = structuredClone(current);
+        if (playBotDecision(next, now)) commit(next, { refresh: false });
+      }
     }
   }
 }
@@ -297,15 +330,20 @@ const heartbeat = setInterval(() => {
   for (const [key, bucket] of rate) if (bucket.until < Date.now()) rate.delete(key);
 }, 15_000);
 
-function shutdown() {
+export function shutdownHarbor(server) {
   clearInterval(clock);
   clearInterval(heartbeat);
   for (const channel of streams.values()) for (const { res } of channel) res.end();
   server.close(() => db.close());
   setTimeout(() => server.closeAllConnections(), 5000).unref();
 }
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
-server.listen(port, host, () => {
-  console.log(`Harbor & Deed listening on http://${host}:${server.address().port}`);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handleHarborRequest);
+  server.maxConnections = maxRooms * settings.maxPlayers * (maxStreams + 1) + 128;
+  server.on('clientError', (_error, socket) => socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'));
+  process.once('SIGINT', () => shutdownHarbor(server));
+  process.once('SIGTERM', () => shutdownHarbor(server));
+  server.listen(port, host, () => {
+    console.log(`Harbor & Deed listening on http://${host}:${server.address().port}`);
+  });
+}

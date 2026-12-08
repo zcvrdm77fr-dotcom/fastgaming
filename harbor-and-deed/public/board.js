@@ -36,7 +36,7 @@ export const board = [
   property('Soininen', 'orange', 180, [14, 70, 200, 550, 750, 950]),
   property('Pasin talo', 'orange', 180, [14, 70, 200, 550, 750, 950]),
   property('Luonnonmaa', 'orange', 200, [16, 80, 220, 600, 800, 1000]),
-  space('Vanhankaupungin ranta', 'rest', '☀︎', { short: 'Naantalin ranta' }),
+  space('Muumimailma Stash', 'rest', '☀︎'),
   property('Ravintola Trap', 'red', 220, [18, 90, 250, 700, 875, 1050]),
   event(),
   property('Pizzeria 450', 'red', 220, [18, 90, 250, 700, 875, 1050]),
@@ -56,6 +56,13 @@ export const board = [
   post(),
 ].map((tile, id) => ({ id, ...tile }));
 
+const islandBoard = [...board];
+islandBoard[2] = { ...board[20], id: 2 };
+islandBoard[20] = { ...board[2], id: 20 };
+islandBoard[21] = { ...board[21], name: 'Naantalin Kaivohuone', short: 'Kaivohuone' };
+
+export const boardFor = map => map === 'islands' ? islandBoard : board;
+
 export function tilePosition(id) {
   const edgeLength = board.length / 4;
   const last = edgeLength + 1;
@@ -72,9 +79,11 @@ export const tokens = [
   { icon: '☀︎', name: 'Sun', color: '#8a581e' },
   { icon: '◆', name: 'Sea Glass', color: '#774c78' },
   { icon: '♜', name: 'Tower', color: '#655544' },
+  { icon: '●', name: 'Buoy', color: '#2d707d' },
+  { icon: '▲', name: 'Pennant', color: '#995a53' },
 ];
 
-export const settings = { startingCash: 1500, salary: 200, bail: 50, maxPlayers: 6, turnSeconds: 150, bidSeconds: 30 };
+export const settings = { startingCash: 1500, salary: 200, bail: 50, maxPlayers: 8, turnSeconds: 150, bidSeconds: 30 };
 export const jailIndex = board.findIndex(tile => tile.type === 'jail');
 export const groupTiles = Object.fromEntries(Object.keys(groups).map(group =>
   [group, board.filter(tile => tile.group === group)]));

@@ -1,4 +1,4 @@
-import { requireThat } from './game.js?v=1.3.0';
+import { requireThat } from './game.js?v=1.4.0';
 
 export function publicState(room) {
   const { decks, ...visible } = room;
