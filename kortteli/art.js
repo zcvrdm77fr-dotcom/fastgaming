@@ -88,9 +88,26 @@
     hat:()=>block(-9,-7,0,18,14,3,"#ffc774")+block(-5,-4,3,10,9,11,"#f3a55d")+block(-5.3,-4.3,4,10.6,9.6,3,"#7b6178"),
     cat:()=>path("M19 26 18 10l13 8 12-1 13-9 1 17 3 7-9 12-17 5-15-8-4-9z","#ef93be")+path("m42 21 15-13v17l3 7-9 12-17 5 6-11z","#cd6caa")+path("m21 14 9 6-8 2zm27 5 6-6-1 9z","#ffc7d9")+circle(29,31,2,"#48375c")+circle(48,28,2,"#48375c")+path("m36 34 6-1-3 4z","#663b62")
   };
+  // Paint the crew on a tighter canvas so their faces stay legible on a phone.
+  const crew={
+    pilot:{coat:"#a58bfa",skin:"#e9b18b",hat:path("M6 13Q3 3 14 4Q23 -1 30 7L27 12 13 14Z","#7862bc")+path("M9 12L27 9 31 12 17 15Z","#483e74")},
+    sailor:{coat:"#4bc6b7",skin:"#b67d55",hat:path("M5 8Q6 1 16 3Q27 0 30 8L26 12H9Z","#fff2d6")+path("M8 11L27 9 28 13 10 15Z","#2b4952")},
+    fisher:{coat:"#f7b348",skin:"#edbd92",hat:path("M7 11Q9 1 19 2Q25 2 28 12L32 16 3 15Z","#f6bd42")+path("M7 12Q18 14 28 11L32 16 3 15Z","#bd7927")},
+    vendor:{coat:"#e890b7",skin:"#c68e69",hat:path("M6 15Q4 3 16 3Q28 1 29 15L25 13 21 9 9 16Z","#c75b91")+path("M26 8Q34 3 33 11L29 14 33 19 26 17Z","#ff9fca")}
+  };
+  function figure(person){
+    return '<svg class="piece-art crew-art" viewBox="0 0 36 45" aria-hidden="true" focusable="false">'+
+      '<ellipse cx="18" cy="41" rx="14" ry="3" fill="#15222a" opacity=".65"/>'+
+      path("M9 33H16V41H6Q5 38 9 37ZM20 33H27L28 38Q32 38 31 41H20Z","#273b48")+
+      path("M11 22Q17 19 23 22L29 26 32 33 28 35 24 30 25 36Q18 40 9 35L10 29 6 34 3 32 6 25Z",person.coat)+
+      path("M12 22L17 25 24 21 21 28 15 27Z","#fff0d4")+
+      path("M7 12Q7 7 17 7Q28 7 28 15L27 21Q24 26 17 25Q9 24 8 19Z",person.skin)+
+      circle(17,17,1.4,"#332b32")+circle(24,16,1.4,"#332b32")+line("M19 21q2 1 4-1","#815040",1.3)+person.hat+'</svg>';
+  }
   const cache=new Map();
   function art(key){
     if(cache.has(key))return cache.get(key);
+    if(crew[key]){const svg=figure(crew[key]);cache.set(key,svg);return svg;}
     const model=models[key]||vehicles[key];
     const svg='<svg class="piece-art" viewBox="7 2 62 51" aria-hidden="true" focusable="false"><ellipse cx="38" cy="45" rx="21" ry="5" fill="#070e1c" opacity=".34"/>'+(model?model():"")+'</svg>';
     cache.set(key,svg);return svg;

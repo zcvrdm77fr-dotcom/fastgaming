@@ -37,7 +37,7 @@ const glyphs={
 };
 function icon(k){return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(glyphs[k]||"")+'</svg>';}
 document.querySelectorAll("[data-icon]").forEach(el=>el.replaceWith(document.createRange().createContextualFragment(icon(el.dataset.icon))));
-const colors=["#ae91ff","#61d8ca","#f8b96c","#ee94c7"],pieces=["car","boat","hat","cat"], names=["Sinä","Laituri-Lissu","Kippari Kalle","Torin Terttu"];
+const colors=["#ae91ff","#61d8ca","#f8b96c","#ee94c7"],pieces=["pilot","sailor","fisher","vendor"], names=["Sinä","Laituri-Lissu","Kippari Kalle","Torin Terttu"];
 const base=()=>G.newGame(names.map((name,i)=>({name,bot:i!==0})));
 const localKey="kortteli.local.v1",roomKey="kortteli.room.v1",lastSeatKey="kortteli.lastseat.v1";
 function load(k,store=localStorage){try{return JSON.parse(store.getItem(k));}catch{return null;}}
@@ -85,7 +85,7 @@ const coord=i=>i<=7?[8,8-i,"bottom"]:i<=14?[15-i,1,"left"]:i<=21?[1,i-13,"top"]:
 const shortName={"Naantalin satama":"Naantalin satama","Vierasvenesatama":"Vierasvene&shy;satama","Muumimaailma":"Muumi&shy;maailma","Kiinteistövero":"Kiinteistö&shy;vero","Vanhakaupunki":"Vanha&shy;kaupunki"};
 const tileArt=t=>art(t.art||t.type);
 function pawn(id, moving=false){
-  return '<span class="token'+(moving?' moving':'')+'" data-pawn="'+id+'" style="--pc:'+colors[id]+'" aria-hidden="true"><span>'+(id+1)+'</span></span>';
+  return '<span class="token'+(moving?' moving':'')+'" data-pawn="'+id+'" style="--pc:'+colors[id]+'" aria-hidden="true">'+art(pieces[id])+'</span>';
 }
 function lobbyState(){
   return G.newGame(room.seats.length>=2?room.seats.map(name=>({name})):[{name:room.seats[0]},{name:"—"}]);
@@ -98,6 +98,7 @@ function renderBoard(){
     const [row,col,side]=coord(i),d=s.deeds[i],pawns=s.players.map((p,id)=>({p,id})).filter(({p})=>!p.out&&p.pos===i);
     if(waiting)pawns.length=0;
     const focus=pawns.find(({id})=>s.phase!=="over" && id===G.actor(s));
+    cell.dataset.crew=pawns.length;
     cell.className=["tile",side,t.type,t.price?"hasband":"",i%7===0?"corner":"",focus?"occupied":"",t.art==="crown"?"prime":""].join(" ");
     cell.style.gridArea=row+" / "+col;cell.style.setProperty("--color",G.groups[t.group]?.[1]||"#d6ceae");cell.style.setProperty("--pc",focus?colors[focus.id]:"transparent");
     cell.setAttribute("aria-label",t.name+(t.price?", "+cash(t.price):"")+(d.owner>=0?", omistaja "+s.players[d.owner].name:"")+(pawns.length?", ruudussa "+pawns.map(({p})=>p.name).join(", "):""));
@@ -106,7 +107,7 @@ function renderBoard(){
     const markers=d.houses?'<span class="homes" title="'+G.levelName(d.houses)+'">'+(d.houses===G.maxLevel?'★':'▪'.repeat(d.houses))+'</span>':"";
     cell.innerHTML=(t.price?'<span class="band"></span>':'')+tileArt(t)+'<span class="tile-name">'+(shortName[t.name]||t.name)+'</span>'+
       (t.price?'<span class="price">'+cash(t.price)+'</span>':i===0?'<span class="price">+200 €</span>':"")+
-      (d.owner>=0?'<span class="owned" style="--pc:'+colors[d.owner]+'">'+(d.owner+1)+'</span>':"")+markers+
+      (d.owner>=0?'<span class="owned" style="--pc:'+colors[d.owner]+'" aria-hidden="true"></span>':"")+markers+
       '<span class="tokens">'+pawns.map(({id})=>pawn(id)).join("")+'</span>';
 
   });
@@ -170,7 +171,7 @@ function animateMove(){
   const frames=route.map(i=>{
     const tile=document.getElementById("tile-"+i);
     const x=tile.offsetLeft+tile.offsetWidth/2-piece.offsetWidth/2;
-    const y=tile.offsetTop+tile.offsetHeight*.60-piece.offsetHeight/2;
+    const y=tile.offsetTop+tile.offsetHeight*.36-piece.offsetHeight/2;
     return {transform:"translate("+x+"px,"+y+"px)"};
   });
   root.dataset.traveler=String(move.who);
