@@ -1,0 +1,3 @@
+[functions.harbor-rooms]
+verify_jwt = false
+entrypoint = "./functions/harbor-rooms/index.js"

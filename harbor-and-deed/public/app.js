@@ -7,7 +7,7 @@ const table = byId('board');
 const dialog = byId('dialog');
 const stage = byId('stage');
 const pages = location.hostname.endsWith('.github.io');
-const apiBase = pages ? 'https://kortteli-huoneet-production.up.railway.app/harbor-and-deed'
+const apiBase = pages ? 'https://dlejaaorjeemvbxwgdvr.supabase.co/functions/v1/harbor-rooms'
   : location.pathname.startsWith('/harbor-and-deed/') ? '/harbor-and-deed' : '';
 const roomCodePattern = /^[A-F0-9]{12}$/;
 const randomHex = length => Array.from(
@@ -132,13 +132,17 @@ function openDialog(title) {
 byId('dialog-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 
-async function request(path, { data, token = session?.token } = {}) {
+async function request(path, { data, token = session?.token, signal } = {}) {
   const headers = {};
   if (data) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    if (pages) headers['X-Harbor-Seat'] = token;
+    else headers.Authorization = `Bearer ${token}`;
+  }
+  const timeout = AbortSignal.timeout(18_000);
   const response = await fetch(apiBase + path, {
     method: data ? 'POST' : 'GET', headers, body: data ? JSON.stringify(data) : undefined,
-    cache: 'no-store', signal: AbortSignal.timeout(12_000),
+    cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   let result;
   try { result = await response.json(); }
@@ -147,7 +151,7 @@ async function request(path, { data, token = session?.token } = {}) {
   if (Number.isFinite(date)) clockOffset = date - Date.now();
   if (!response.ok) {
     if (result.state) applyState(result.state);
-    throw new Error(result.error || 'Pelipalvelin ei hyväksynyt pyyntöä.');
+    throw Object.assign(new Error(result.error || 'Pelipalvelin ei hyväksynyt pyyntöä.'), { status: response.status });
   }
   return result;
 }
@@ -280,10 +284,41 @@ async function shareInvite(link) {
 
 window.addEventListener('popstate', () => location.reload());
 
+async function followSnapshots(signal) {
+  let retry = 1000;
+  while (!signal.aborted && session) {
+    let delay;
+    try {
+      const result = await request(`/api/rooms/${code}/state?since=${game?.sequence ?? -1}`, { signal });
+      if (signal.aborted) return;
+      if (result.state) applyState(result.state);
+      if (online.join() !== result.online.join()) {
+        online = result.online;
+        renderPlayers();
+      }
+      streamStatus = 'live';
+      retry = 1000;
+      delay = document.hidden ? 6000 : 1800;
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error.status === 401 || error.status === 404) {
+        clearSeat(error.message, error.status !== 404);
+        return;
+      }
+      streamStatus = 'offline';
+      delay = retry;
+      retry = Math.min(9000, retry * 2);
+    }
+    renderConnection();
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+}
+
 async function connect() {
   streamController?.abort();
   const controller = new AbortController();
   streamController = controller;
+  if (pages) return followSnapshots(controller.signal);
   let delay = 700;
   streamStatus = 'offline';
   renderConnection();
@@ -1054,7 +1089,7 @@ async function checkBackend() {
   backend = 'checking';
   renderStage();
   try {
-    const response = await fetch(apiBase + '/healthz', { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    const response = await fetch(apiBase + '/healthz', { cache: 'no-store', signal: AbortSignal.timeout(18_000) });
     const data = await response.json();
     backend = response.ok && data.game === 'harbor-and-deed' ? 'ready' : 'offline';
   } catch {

@@ -4,9 +4,9 @@ Harbor & Deed is an original property-trading browser game set in Naantali, Finl
 
 ## Pelaa selaimessa
 
-Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.4.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
+Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.5.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
 
-GitHub Pagesin peli käyttää fastgamingin Railway-palvelua osoitepolussa `/harbor-and-deed`. Huoneen vetäjä voi valita Classic- tai Saaristokierros-kartan ja muuttaa sääntöjä ennen pelin alkua. Yksityiseen huoneeseen tarvitaan koko kutsulinkki. Julkiset aulat näkyvät **Avoimet huoneet** ‑listassa.
+GitHub Pages käyttää FastFishin-Supabasen `harbor-rooms`-toimintoa. Pelaajat liittyvät ilman käyttäjätiliä. Palvelin tarkistaa pelipaikan tunnisteen ja tallentaa siirrot PostgreSQL:n `harbor_deed`-skeemaan. Selain hakee muutokset noin kahden sekunnin välein. Huoneen vetäjä voi valita Classic- tai Saaristokierros-kartan ja muuttaa sääntöjä ennen pelin alkua. Yksityiseen huoneeseen tarvitaan koko kutsulinkki. Julkiset aulat näkyvät **Avoimet huoneet** ‑listassa.
 
 Muumimailma Stashin pottiasetus ohjaa verot, sakot ja muut pankille oikeasti maksetut rahat potiksi. Pelaajien keskinäiset vuokrat ja kauppamaksut menevät edelleen suoraan maksun saajalle. Ruudulle saapuva pelaaja saa potin.
 
@@ -46,6 +46,12 @@ Tarkista julkaisun jälkeen `/api/status` (Kortteli), `/harbor-and-deed/healthz`
 | `TRUST_PROXY` | Off | Set to `1` only behind a trusted proxy that appends the true client address as the final `X-Forwarded-For` entry. The app uses that address for IP-level rate limits. |
 
 The server persists accepted actions before broadcasting them. SQLite uses WAL and full synchronization. Back up the entire persistent volume with a storage snapshot or use SQLite's online backup facilities. Restore backups with the service stopped and restrict access to the database directory. Disconnected lobbies, finished rooms, and in-progress rooms expire after one, three, and seven days since their last accepted player request, respectively. Room presence exists in memory and rebuilds on reconnect.
+
+## GitHub Pagesin huonepalvelu
+
+Palvelintoiminto käyttää samaa pelimoottoria kuin paikallinen Node-palvelin. Tietokannan rivin lukitus estää kahta samanaikaista siirtoa muuttamasta samaa vuoroa. Huoneen ajastin ja botit etenevät, kun huoneeseen yhdistetyt selaimet hakevat tilannetta. Tyhjäksi jääneet huoneet vanhenevat automaattisesti ja niiden tallenteet poistetaan seuraavan huoneen luonnin yhteydessä.
+
+Aja `supabase/migrations/*_harbor_multiplayer_rooms.sql` kohdeprojektin tietokannassa kerran. Julkaise `harbor-and-deed/`-kansiosta Supabase CLI:llä `supabase functions deploy harbor-rooms --project-ref PROJECT_REF`. Asetus `verify_jwt = false` sallii tilittömän liittymisen. Toiminto tarkistaa pelipaikan salaisen tunnisteen itse. Projektia vaihtaessa päivitä palveluosoite tiedostossa `public/app.js` ja Pages-sivuston alkuperä toiminnon `index.js`-tiedostossa.
 
 ## Play
 
