@@ -80,7 +80,7 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
   try {
     const home = await fetch(app.origin + '/');
     assert.equal(home.status, 200);
-    assert.match(await home.text(), /Naantali Game Table/);
+    assert.match(await home.text(), /Harbor &amp; Deed/);
     const assets = ['/app.js', '/board.js', '/style.css', '/naantali.webp', '/favicon.ico'];
     await Promise.all(assets.map(async asset => {
       const result = await fetch(app.origin + asset, { method: 'HEAD' });
@@ -88,18 +88,20 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
       assert.ok(Number(result.headers.get('content-length')) > 0, asset);
     }));
     const hostToken = token();
-    const host = await post(app.origin, '/api/rooms', { name: 'Aino', token: hostToken });
+    const host = await post(app.origin, '/api/rooms', { token: hostToken });
     assert.equal(host.status, 201);
     assert.ok(host.state.code);
+    assert.equal(host.state.players[0].name, 'Pelaaja 1');
     assert.equal(host.state.players[0].credential, undefined);
     assert.equal(host.state.decks, undefined);
     const room = `/api/rooms/${host.state.code}`;
-    const createRetry = await post(app.origin, '/api/rooms', { name: 'Aino', token: hostToken });
+    const createRetry = await post(app.origin, '/api/rooms', { token: hostToken });
     assert.equal(createRetry.state.code, host.state.code);
     const guestToken = token();
-    const guest = await post(app.origin, room + '/join', { name: 'Eero', token: guestToken });
+    const guest = await post(app.origin, room + '/join', { name: '  ', token: guestToken });
     assert.equal(guest.status, 201);
-    const guestRetry = await post(app.origin, room + '/join', { name: 'Eero', token: guestToken });
+    assert.equal(guest.state.players[1].name, 'Pelaaja 2');
+    const guestRetry = await post(app.origin, room + '/join', { name: '  ', token: guestToken });
     assert.equal(guestRetry.playerId, guest.playerId);
     for (const name of ['Sofia', 'Elias', 'Olivia', 'Onni']) {
       const member = await post(app.origin, room + '/join', { name, token: token() });

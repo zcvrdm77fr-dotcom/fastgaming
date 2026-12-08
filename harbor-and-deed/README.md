@@ -4,23 +4,23 @@ Harbor & Deed is an original property-trading browser game set in Naantali, Finl
 
 ## Run locally
 
-Install **Node.js 24 LTS** and use the bundled npm. From this directory:
+Asenna **Node.js 24 LTS** ja aja tämä komento `harbor-and-deed`-kansiossa:
 
 ```sh
-npm ci
-npm test
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Create a room, choose a display name, and copy its invitation link. Open that link in a private window, a different browser profile, or on another device to take a second seat. Start the game from the host's window when at least two people have joined. Each browser profile remembers its latest seat in each room. Reload or reopen the invitation in that profile to reconnect.
+1. Avaa [http://localhost:3000](http://localhost:3000) ja paina **Luo huone**. Pelaajanimi on valinnainen.
+2. Jaa aulassa näkyvä kutsulinkki. Kaveri avaa linkin ja painaa **Liity huoneeseen**. Huonekoodin voi myös kirjoittaa käsin.
+3. Paina aulassa **Aloita peli**, kun huoneessa on vähintään kaksi pelaajaa. Sama kutsulinkki palauttaa pelaajan paikalleen, kun hän käyttää samaa selainprofiilia.
 
-For same-network play, open the game using the server computer's LAN IP and port before copying the link. Links copied from a localhost visit point back to each visitor's own computer. Friends outside the local network can use the game server's public HTTPS address.
+Jos pelaatte samalla lähiverkolla, avaa pelipöytä palvelinkoneen lähiverkko-osoitteella ennen linkin jakamista. Toiseen laitteeseen tarvitaan tämän laitteen saavutettavissa oleva osoite. Samalla koneella voit testata vieraspaikkaa toisella selainprofiililla tai yksityisikkunassa.
 
-The app has zero third-party runtime dependencies. The browser uses native JavaScript modules, Fetch, and streams. Node serves the frontend and runs the game and SQLite database. Use `npm run dev` to restart the process when loaded server or shared modules change. Refresh the browser to see frontend edits.
+The app uses Node.js built-ins with zero third-party runtime dependencies. Run `npm test` to verify the rules and synchronization. Use `npm run dev` to restart the process when loaded server or shared modules change. Refresh the browser to see frontend edits.
 
 ## Play online
 
-The [GitHub Pages board preview](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.1.0) lets you explore the 36 spaces, deed prices, and rents. GitHub Pages serves static files. Multiplayer uses the Node.js server in this repository.
+The [GitHub Pages board preview](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.2.0) lets you explore the 36 spaces, deed prices, and rents. GitHub Pages serves static files. Multiplayer uses the Node.js server in this repository.
 
 For play outside your local network, run the Node process behind an HTTPS reverse proxy. Forward the configured port and serve the frontend and API on the same origin. Allow streaming HTTP responses on `/api/rooms/*/stream`, disable proxy buffering for that path, and use an idle timeout longer than the 15-second stream heartbeat. Mount a persistent filesystem for the SQLite directory. Run a single application process against that database.
 
@@ -48,7 +48,7 @@ The server persists accepted actions before broadcasting them. SQLite uses WAL a
 - **Settle debts and win.** Sell improvements back to the bank for half their build cost, mortgage deeds, or trade for cash. A debt settles automatically once the debtor can pay. If they declare bankruptcy or the debt timer expires, they are eliminated. A player creditor receives the remaining cash and deeds. Bank debts send deeds back to the bank. The last active player wins.
 - **Keep the game moving.** Ordinary decisions allow 150 seconds and auction turns allow 30 seconds. When a timer expires, the game advances, auctions the available deed, passes an auction bid, or resolves an unpaid debt. Three missed opening rolls eliminate a player. A fresh roll resets their idle count.
 
-Select a board space for its deed, purchase price, rent schedule, and available actions. Open **Build / Manage** on your turn to reach your deed portfolio. The **Board directory** lists all spaces in play order and makes them easier to read on small screens.
+Select a board space for its deed, purchase price, rent schedule, and available actions. Open **Omistukset** on your turn to see your deeds. **Laudan ruudut** lists all spaces in play order and makes them easier to read on small screens.
 
 ## Repository layout
 
@@ -66,6 +66,6 @@ Select a board space for its deed, purchase price, rent schedule, and available 
 - **Authoritative rules.** Only the server rolls dice, reveals cards, transfers cash and deeds, and advances turns. The server validates the caller, phase, ownership, cash, and revision before applying an action. Concurrent or repeated actions against the same revision cannot both succeed.
 - **Live updates.** Authenticated server-sent events carry snapshots and presence. On reconnect the server sends current state. Chat updates use a separate sequence so chatting does not invalidate a pending gameplay revision.
 - **Single writer.** One process owns the room timer and in-memory state, and commits each snapshot to SQLite before broadcasting. Horizontal scaling would require shared room ownership, timed transitions, and cross-instance event delivery.
-- **Test coverage.** `npm test` exercises the exact board order, buying and renting, developments, mortgages, auctions, trading out of debt, Vankila, cards, and elimination. The integration test opens live streams for separate clients, joins a six-player room, rejects an extra seat and unauthorized actions, checks duplicate-action handling and chat, and reconnects after restarting the Node process.
+- **Test coverage.** `npm test` exercises the exact board order, buying and renting, developments, mortgages, auctions, trading out of debt, Vankila, cards, and elimination. The integration test opens live streams for separate clients, joins a six-player room, creates and joins with optional names, rejects an extra seat and unauthorized actions, checks duplicate-action handling and chat, and reconnects after restarting the Node process.
 
 The visual asset `public/naantali.webp` is an AI-generated illustration commissioned for this game.

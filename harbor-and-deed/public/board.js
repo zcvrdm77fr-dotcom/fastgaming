@@ -40,7 +40,7 @@ export const board = [
   property('Ravintola Trap', 'red', 220, [18, 90, 250, 700, 875, 1050]),
   event(),
   property('Pizzeria 450', 'red', 220, [18, 90, 250, 700, 875, 1050]),
-  property('Merisali', 'red', 240, [20, 100, 300, 750, 925, 1100]),
+  property('Nakepi', 'red', 240, [20, 100, 300, 750, 925, 1100]),
   transport('Moomin train', 'Moomin train'),
   property('Kultaranta', 'gold', 260, [22, 110, 330, 800, 975, 1150]),
   property('Kultarannan puutarha', 'gold', 260, [22, 110, 330, 800, 975, 1150], 'Kultarannan puutarha'),

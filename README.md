@@ -37,5 +37,5 @@ Pelin otsikkofontin Barlow Condensedin lisenssi on [SIL Open Font License](kortt
 
 Harbor & Deed on toinen Naantali-aiheinen kiinteistöpeli. Siinä on 36 ruudun lauta ja verkkohuoneet 2–6 pelaajalle.
 
-- [Tutki Harbor & Deedin pelilautaa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.1.0)
+- [Tutki Harbor & Deedin pelilautaa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.2.0)
 - [Lähdekoodi ja ohjeet verkkopelin käynnistämiseen](harbor-and-deed/README.md)

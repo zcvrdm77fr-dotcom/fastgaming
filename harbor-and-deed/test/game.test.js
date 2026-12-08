@@ -20,7 +20,7 @@ test('board is square and all named properties follow the requested valuation or
   assert.deepEqual(propertyNames, [
     'Ruona', 'Karvetti', 'Naantalin lukio', 'Jusan talo', 'Nuhjala',
     'Hollit', 'Konditit', 'Ukko Pekka', 'Soininen', 'Pasin talo', 'Luonnonmaa',
-    'Ravintola Trap', 'Pizzeria 450', 'Merisali', 'Kultaranta',
+    'Ravintola Trap', 'Pizzeria 450', 'Nakepi', 'Kultaranta',
     'Kultarannan puutarha', 'Porhonkallio', 'Presidentin kesäasunto', 'Rompan talo',
   ]);
   assert.equal(board.length, 36);

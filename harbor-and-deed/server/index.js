@@ -132,6 +132,16 @@ function cleanText(value, maxLength, label) {
   return result;
 }
 
+function displayName(value, players = []) {
+  if (value !== undefined && (typeof value !== 'string' || value.trim())) {
+    return cleanText(value, 24, 'a display name');
+  }
+  const names = new Set(players.map(player => player.name.toLocaleLowerCase()));
+  let number = players.length + 1;
+  while (names.has(`pelaaja ${number}`)) number++;
+  return `Pelaaja ${number}`;
+}
+
 async function body(req) {
   requireThat(req.headers['content-type']?.split(';')[0].trim() === 'application/json', 'Send JSON.', 415);
   requireThat(!req.headers['content-length'] || Number(req.headers['content-length']) <= maxBody, 'Request is too large.', 413);
@@ -210,7 +220,7 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
     if (create) {
       allow(`create:${ip}`, 12);
       const input = await body(req);
-      const name = cleanText(input.name, 24, 'a display name');
+      const name = displayName(input.name);
       requireThat(credentialPattern.test(input.token ?? '') && typeof input.token === 'string', 'Invalid seat credential.');
       const credential = digest(input.token);
       const existing = [...rooms.values()].find(room => room.players.some(player => player.credential === credential));
@@ -237,7 +247,7 @@ const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_00
     requireThat(room, 'This room expired.', 404);
     if (operation === 'join') {
       allow(`join:${ip}`, 40);
-      const name = cleanText(input.name, 24, 'a display name');
+      const name = displayName(input.name, room.players);
       requireThat(credentialPattern.test(input.token ?? '') && typeof input.token === 'string', 'Invalid seat credential.');
       const credential = digest(input.token);
       const existing = room.players.find(player => player.credential === credential);

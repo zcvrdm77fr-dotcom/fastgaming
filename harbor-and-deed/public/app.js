@@ -1,4 +1,4 @@
-import { board, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.1.0';
+import { board, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.2.0';
 
 const byId = id => document.getElementById(id);
 const table = byId('board');
@@ -6,8 +6,9 @@ const dialog = byId('dialog');
 const stage = byId('stage');
 const codePattern = /^[A-F0-9]{12}$/;
 const staticPreview = location.hostname.endsWith('.github.io');
-const diceGlyphs = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-const euro = n => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
+const dicePips = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+const formatCurrency = new Intl.NumberFormat('fi-FI', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const euro = n => formatCurrency.format(n);
 const seatKey = code => `harbor-seat-${code}`;
 const draftKey = code => `harbor-draft-${code || 'new'}`;
 const cache = new Map();
@@ -21,6 +22,7 @@ let streamStatus = 'offline';
 let activeTab = 'activity';
 let seenChat = 0;
 let actionPending = false;
+let manualJoin = false;
 let toastTimer;
 let clockOffset = 0;
 
@@ -122,12 +124,14 @@ async function request(path, { data, token = session?.token } = {}) {
     method: data ? 'POST' : 'GET', headers, body: data ? JSON.stringify(data) : undefined,
     cache: 'no-store', signal: AbortSignal.timeout(12_000),
   });
-  const result = await response.json();
+  let result;
+  try { result = await response.json(); }
+  catch { throw new Error('Pelipalvelimen vastausta ei saatu.'); }
   const date = Date.parse(response.headers.get('date'));
   if (Number.isFinite(date)) clockOffset = date - Date.now();
   if (!response.ok) {
     if (result.state) applyState(result.state);
-    throw new Error(result.error || 'The server rejected the request.');
+    throw new Error(result.error || 'Pelipalvelin ei hyväksynyt pyyntöä.');
   }
   return result;
 }
@@ -138,7 +142,7 @@ async function act(type, details = {}, onSuccess) {
   try {
     const result = await request(`/api/rooms/${code}/action`, { data: { ...details, type, revision: game.revision } });
     applyState(result.state);
-    if (type === 'leave') return clearSeat('You left the room.');
+    if (type === 'leave') return clearSeat('Poistuit huoneesta.');
     onSuccess?.();
   } catch (error) {
     notice(error.message);
@@ -170,6 +174,7 @@ function clearSeat(message, keepCode = false) {
     save(draftKey(code), undefined);
   }
   if (!keepCode) code = '';
+  manualJoin = false;
   session = null;
   game = null;
   online = [];
@@ -179,72 +184,71 @@ function clearSeat(message, keepCode = false) {
   if (message) notice(message);
 }
 
-function chooseRoom(mode) {
-  const joining = mode === 'join';
-  const content = openDialog(joining ? 'Join a private room' : 'Create a private room');
-  content.append(node('p', '', joining
-    ? 'Enter the room code or paste the invitation link.'
-    : 'Choose a name. You can invite up to five friends once the room opens.'));
-  const controls = formWithSubmit(joining ? 'Join room' : 'Create room', async () => {
-    let target = '';
-    if (joining) {
-      const value = codeField.input.value.trim();
+function roomForm(joining) {
+  const name = field('Pelaajanimi (valinnainen)', 'display-name');
+  name.input.maxLength = 24;
+  name.input.autocomplete = 'nickname';
+  name.input.value = load('harbor-name') ?? '';
+
+  const roomCode = field('Huonekoodi tai kutsulinkki', 'room-code');
+  roomCode.input.required = true;
+  roomCode.input.maxLength = 300;
+  roomCode.input.spellcheck = false;
+  roomCode.input.autocapitalize = 'characters';
+
+  const { form } = formWithSubmit(joining ? 'Liity huoneeseen' : 'Luo huone', async () => {
+    let target = code;
+    if (joining && !code) {
+      const value = roomCode.input.value.trim();
       try { target = new URL(value).searchParams.get('room')?.toUpperCase() ?? ''; }
       catch { target = value.toUpperCase(); }
-      if (!codePattern.test(target)) throw new Error('Enter a valid 12-character room code or invite link.');
+      if (!codePattern.test(target)) throw new Error('Kirjoita 12-merkkinen huonekoodi tai liitä kutsulinkki.');
     }
     const key = draftKey(target);
     const token = load(key) ?? makeSecret();
     save(key, token);
     const path = joining ? `/api/rooms/${target}/join` : '/api/rooms';
-    const result = await request(path, { data: { name: nameField.input.value, token }, token });
+    const result = await request(path, { data: { name: name.input.value.trim(), token }, token });
     code = result.state.code;
     session = { token, playerId: result.playerId };
     save(seatKey(code), session);
     save(key, undefined);
-    save('harbor-name', nameField.input.value.trim());
+    save('harbor-name', name.input.value.trim());
     updateUrl();
-    game = null;
     applyState(result.state);
-    dialog.close();
     void connect();
   });
-  const nameField = field('Display name', 'display-name');
-  nameField.input.required = true;
-  nameField.input.maxLength = 24;
-  nameField.input.autocomplete = 'nickname';
-  nameField.input.value = load('harbor-name') ?? '';
-  const codeField = field('Room code or invite link', 'room-code');
-  if (joining) {
-    codeField.input.value = code;
-    codeField.input.required = true;
-    codeField.input.maxLength = 300;
-    codeField.input.spellcheck = false;
-    codeField.input.autocapitalize = 'characters';
-    controls.form.prepend(codeField.row, nameField.row);
-  } else controls.form.prepend(nameField.row);
-  content.append(controls.form);
-  (joining && !code ? codeField.input : nameField.input).focus();
+  form.classList.add('room-form');
+  form.prepend(name.row);
+  if (joining && !code) form.prepend(roomCode.row);
+  return form;
 }
 
-async function copyInvite() {
-  if (!code) return;
-  const invite = new URL(location.pathname, location.origin);
-  invite.searchParams.set('room', code);
+function inviteLink() {
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('room', code);
+  const link = field('Kutsulinkki', 'invite-link', 'url');
+  link.input.value = url.href;
+  link.input.readOnly = true;
+  link.input.addEventListener('focus', () => link.input.select());
+  return link;
+}
+
+async function shareInvite(link) {
   try {
-    await navigator.clipboard.writeText(invite.href);
-    notice('Invite link copied.');
-  } catch {
-    const content = openDialog('Invite friends');
-    const link = field('Invitation link', 'invite-link');
-    link.input.value = invite.href;
-    link.input.readOnly = true;
-    content.append(link.row);
-    link.input.select();
+    if (navigator.share) await navigator.share({ title: 'Harbor & Deed', url: link.value });
+    else {
+      await navigator.clipboard.writeText(link.value);
+      notice('Kutsulinkki kopioitu.');
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+    link.focus();
+    link.select();
+    notice('Kopioi valittu linkki.');
   }
 }
 
-byId('invite-button').addEventListener('click', copyInvite);
 window.addEventListener('popstate', () => location.reload());
 
 async function connect() {
@@ -267,7 +271,7 @@ async function connect() {
         clearSeat(problem.error, result.status !== 404);
         return;
       }
-      if (!result.ok) throw new Error('Room stream unavailable.');
+      if (!result.ok) throw new Error('Yhteys pelihuoneeseen ei auennut.');
       const date = Date.parse(result.headers.get('date'));
       if (Number.isFinite(date)) clockOffset = date - Date.now();
       streamStatus = 'live';
@@ -293,7 +297,7 @@ async function connect() {
             renderPlayers();
           }
           if (type === 'removed') {
-            clearSeat('Your seat was removed.');
+            clearSeat('Paikkasi pelihuoneessa poistettiin.');
             return;
           }
         }
@@ -335,20 +339,19 @@ function clock() {
   const timer = byId('deadline');
   if (!timer || !game?.deadline) return;
   const seconds = Math.max(0, Math.ceil((game.deadline - Date.now() - clockOffset) / 1000));
-  timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} remaining`;
+  timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} jäljellä`;
 }
 setInterval(clock, 250);
 
 function renderConnection() {
   const indicator = byId('connection');
-  const status = !session ? 'Board preview' : streamStatus === 'live' ? 'Connected' : 'Connecting…';
-  indicator.lastChild.textContent = ` ${status}`;
-  indicator.dataset.mode = session ? streamStatus : 'preview';
-  byId('invite-button').hidden = !game || game.status !== 'lobby';
+  indicator.hidden = !session;
+  byId('connection-label').textContent = streamStatus === 'live' ? 'Yhdistetty' : 'Yhdistetään…';
+  indicator.dataset.mode = streamStatus;
 }
 
 function renderStage() {
-  stage.classList.toggle('welcome', !game || game.status === 'lobby');
+  document.body.dataset.phase = game?.status ?? (staticPreview ? 'preview' : 'setup');
   const eyebrow = node('p', 'eyebrow');
   const title = node('h2');
   const description = node('p');
@@ -357,50 +360,61 @@ function renderStage() {
   stage.replaceChildren(eyebrow, title, description, primary, support);
 
   if (staticPreview) {
-    eyebrow.textContent = 'BOARD PREVIEW';
-    title.textContent = 'Explore the board';
-    description.textContent = 'Select a space to see its deed. To play with friends, run the game server from the repository.';
-    const setup = node('a', 'button button-primary', 'Source and setup');
+    title.textContent = 'Moninpeli';
+    description.textContent = 'Tässä voit tutkia pelilautaa. Pelaajat liittyvät peliin sen omassa palvelinosoitteessa.';
+    const setup = node('a', 'button button-primary', 'Käynnistysohjeet');
     setup.href = 'https://github.com/zcvrdm77fr-dotcom/fastgaming/tree/main/harbor-and-deed#run-locally';
     primary.append(setup);
     return;
   }
 
   if (!game) {
-    eyebrow.textContent = code ? 'INVITATION' : 'PRIVATE MULTIPLAYER';
-    title.textContent = code ? 'Join the table' : 'Gather your crew';
-    description.textContent = code ? 'Take a seat in the room you were invited to.' : 'Make a private room and share the invite with your friends.';
-    if (!code) primary.append(button('＋ Create a room', () => chooseRoom('create'), 'button button-primary'));
-    primary.append(button(code ? 'Join invited room' : 'Join with a code', () => chooseRoom('join'), `button button-${code ? 'primary' : 'secondary'}`));
-    if (code) support.append(button('Back to preview', () => clearSeat(), 'text-button'));
+    if (session) {
+      title.textContent = 'Palataan huoneeseen';
+      description.textContent = 'Yhdistetään pelipalvelimeen…';
+      return;
+    }
+    const joining = Boolean(code) || manualJoin;
+    title.textContent = joining ? 'Liity huoneeseen' : 'Pelaa kavereiden kanssa';
+    description.textContent = code ? 'Kutsulinkki on valmiina.'
+      : joining ? '' : 'Luo huone 2–6 pelaajalle ja jaa kutsulinkki.';
+    primary.append(roomForm(joining));
+    support.append(button(joining ? 'Luo oma huone' : 'Liity koodilla', () => {
+      if (code) clearSeat();
+      else {
+        manualJoin = !manualJoin;
+        renderStage();
+        if (manualJoin) byId('room-code').focus();
+      }
+    }, 'text-button'));
     return;
   }
 
   const current = me();
   if (game.status === 'lobby') {
-    eyebrow.textContent = game.host === current?.id ? 'YOU ARE HOSTING' : 'PRIVATE ROOM';
-    title.textContent = 'Room lobby';
-    description.textContent = game.players.length < 2 ? 'Invite at least one friend to start.' : game.host === current?.id ? 'Start whenever your crew is ready.' : 'Waiting for the host to start.';
-    const roomCode = node('code', 'room-code', game.code);
-    description.after(roomCode);
-    if (game.host === current?.id) primary.append(actionButton('Start game', 'start', { style: 'primary', disabled: game.players.length < 2 }));
-    primary.append(button('Copy invitation link', copyInvite, 'button button-secondary'));
-    support.append(actionButton('Leave room', 'leave'));
-    if (game.host === current?.id && game.players.length > 1) support.append(button('Pass host', hostDialog));
+    const hosting = game.host === current?.id;
+    title.textContent = 'Peliaula';
+    description.textContent = hosting
+      ? game.players.length < 2 ? 'Jaa kutsu vähintään yhdelle kaverille.' : 'Voit aloittaa pelin, kun kaikki ovat mukana.'
+      : 'Huoneen luoja aloittaa pelin.';
+    const link = inviteLink();
+    primary.append(link.row, button(navigator.share ? 'Jaa kutsu' : 'Kopioi kutsu', () => shareInvite(link.input),
+      game.players.length < 2 ? 'button button-primary' : 'button button-secondary'));
+    if (hosting && game.players.length >= 2) primary.append(actionButton('Aloita peli', 'start', { style: 'primary' }));
+    support.append(actionButton('Poistu huoneesta', 'leave'));
+    if (hosting && game.players.length > 1) support.append(button('Vaihda huoneen vetäjää', hostDialog));
     return;
   }
 
   if (game.status === 'finished') {
-    eyebrow.textContent = 'GAME OVER';
-    title.textContent = game.winner ? `${playerFor(game.winner)?.name} wins!` : 'Game finished';
-    description.textContent = 'That concludes this game of Harbor & Deed.';
-    primary.append(button('Create another room', () => { clearSeat(); chooseRoom('create'); }, 'button button-primary'));
+    title.textContent = game.winner ? `${playerFor(game.winner)?.name} voitti!` : 'Peli päättyi';
+    primary.append(button('Uusi peli', () => clearSeat(), 'button button-primary'));
     return;
   }
 
-  eyebrow.textContent = `ROUND ${game.round}`;
+  eyebrow.textContent = `KIERROS ${game.round}`;
   const turnPlayer = playerFor(game.turn);
-  title.textContent = myTurn() ? 'Your turn' : `${turnPlayer?.name}’s turn`;
+  title.textContent = myTurn() ? 'Sinun vuorosi' : `Vuorossa ${turnPlayer?.name}`;
   const timer = node('span', 'deadline');
   timer.id = 'deadline';
   description.after(timer);
@@ -408,26 +422,26 @@ function renderStage() {
 
   if (game.phase === 'auction') {
     const auction = game.auction;
-    title.textContent = 'Deed auction';
+    title.textContent = 'Huutokauppa';
     const next = playerFor(auction.bidder);
-    description.textContent = `${board[auction.tile].name} · ${auction.bid ? `${euro(auction.bid)} high bid` : 'Opening bid €10'}`;
-    description.append(document.createElement('br'), document.createTextNode(next?.id === current?.id ? 'You are up to bid.' : `Waiting for ${next?.name}.`));
+    description.textContent = `${board[auction.tile].name} · ${auction.bid ? `Korkein tarjous ${euro(auction.bid)}` : 'Lähtötarjous 10 €'}`;
+    description.append(document.createElement('br'), document.createTextNode(next?.id === current?.id ? 'Nyt on sinun tarjousvuorosi.' : `Vuorossa ${next?.name}.`));
     if (auction.bidder === current?.id) {
-      const bid = field('Your bid', 'bid-amount', 'number');
+      const bid = field('Tarjouksesi', 'bid-amount', 'number');
       bid.input.min = auction.bid + 10;
       bid.input.max = current.cash;
       bid.input.step = '1';
       bid.input.required = true;
       bid.input.value = auction.bid + 10;
-      const controls = formWithSubmit('Place bid', () => act('bid', { amount: bid.input.valueAsNumber }));
+      const controls = formWithSubmit('Tarjoa', () => act('bid', { amount: bid.input.valueAsNumber }));
       controls.form.prepend(bid.row);
       controls.submit.disabled = current.cash < auction.bid + 10;
-      primary.append(controls.form, actionButton('Pass', 'passBid'));
+      primary.append(controls.form, actionButton('Ohita', 'passBid'));
     }
   } else if (game.phase === 'roll') {
-    description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : 'Roll both dice and move clockwise.';
+    description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : '';
     if (myTurn()) {
-      primary.append(actionButton(turnPlayer.jail !== null ? 'Yritä heittää tuplat' : game.dice ? 'Roll again' : 'Roll dice', 'roll', { style: 'primary' }));
+      primary.append(actionButton(turnPlayer.jail !== null ? 'Yritä heittää tuplat' : game.dice ? 'Heitä uudelleen' : 'Heitä noppia', 'roll', { style: 'primary' }));
       if (turnPlayer.jail !== null) {
         primary.append(actionButton('Maksa 50 €', 'bail'));
         if (current.pardons) primary.append(actionButton('Käytä vara-avain', 'pardon'));
@@ -435,20 +449,20 @@ function renderStage() {
     }
   } else if (game.phase === 'purchase') {
     const tile = board[game.purchase];
-    description.textContent = `${tile.name} is available for ${euro(tile.price)}.`;
+    description.textContent = `${tile.name} on myynnissä.`;
     if (myTurn()) primary.append(
-      actionButton(`Buy · ${euro(tile.price)}`, 'buy', { style: 'primary', disabled: current.cash < tile.price }),
-      actionButton('Put up for auction', 'auction'),
+      actionButton(`Osta · ${euro(tile.price)}`, 'buy', { style: 'primary', disabled: current.cash < tile.price }),
+      actionButton('Huutokauppaan', 'auction'),
     );
   } else if (game.phase === 'debt') {
-    description.textContent = `${turnPlayer.name} owes ${euro(game.debt.amount)} for ${game.debt.reason}.`;
+    description.textContent = `${turnPlayer.name} on velkaa ${euro(game.debt.amount)} (${game.debt.reason}).`;
     if (myTurn()) {
-      description.append(document.createElement('br'), document.createTextNode('Sell improvements, mortgage a deed or trade to raise cash.'));
-      primary.append(button('Declare bankruptcy', confirmBankruptcy, 'button button-danger'));
+      description.append(document.createElement('br'), document.createTextNode('Hanki rahaa myymällä rakennuksia, panttaamalla tontti tai käymällä kauppaa.'));
+      primary.append(button('Hakeudu konkurssiin', confirmBankruptcy, 'button button-danger'));
     }
   } else {
-    description.textContent = myTurn() ? 'Manage your deeds or end the turn.' : 'Waiting for the turn to end.';
-    if (myTurn()) primary.append(actionButton('End turn', 'end', { style: 'primary' }));
+    if (!myTurn()) description.textContent = 'Odotetaan vuoron päättymistä.';
+    if (myTurn()) primary.append(actionButton('Päätä vuoro', 'end', { style: 'primary' }));
   }
   if (game.card) {
     const card = node('div', 'card-drawn');
@@ -457,8 +471,8 @@ function renderStage() {
     timer.after(card);
   }
   if (canManage()) {
-    support.append(button('Build / Manage', () => portfolio(current.id)));
-    support.append(button('Trade', tradeDialog, 'button button-secondary', Boolean(game.offer)));
+    support.append(button('Omistukset', () => portfolio(current.id)));
+    support.append(button('Kauppa', tradeDialog, 'button button-secondary', Boolean(game.offer)));
   }
 }
 
@@ -466,7 +480,8 @@ function renderPlayers() {
   const list = byId('players');
   list.replaceChildren();
   const players = game?.players ?? [];
-  byId('player-count').textContent = `${players.length} / ${settings.maxPlayers}`;
+  byId('players-panel').hidden = !game;
+  byId('player-count').textContent = game?.status === 'lobby' ? `${players.length} / ${settings.maxPlayers}` : players.length;
   for (const player of players) {
     const info = tokens[player.seat];
     const row = node('div', `player${game.turn === player.id ? ' is-turn' : ''}${player.bankrupt ? ' is-out' : ''}`);
@@ -478,31 +493,23 @@ function renderPlayers() {
     const display = node('strong', '', player.name);
     display.title = player.name;
     const dot = node('span', `presence${online.includes(player.id) ? ' online' : ''}`);
-    dot.title = online.includes(player.id) ? 'Connected' : 'Offline';
+    dot.title = online.includes(player.id) ? 'Yhdistetty' : 'Poissa';
     dot.setAttribute('aria-label', dot.title);
     name.append(display, dot);
     infoBlock.append(name);
     if (game.status === 'lobby' || player.bankrupt) {
-      const details = [player.bankrupt ? 'Eliminated' : player.id === game.host ? 'Host' : info.name];
-      if (player.id === session?.playerId) details.push('You');
-      infoBlock.append(node('small', '', details.join(' · ')));
+      const details = [player.bankrupt ? 'Pudonnut' : player.id === game.host ? 'Vetäjä' : ''];
+      if (player.id === session?.playerId) details.push('Sinä');
+      const role = details.filter(Boolean).join(' · ');
+      if (role) infoBlock.append(node('small', '', role));
     } else {
       const count = holdings(player.id).length;
-      const portfolioButton = button(`${count} ${count === 1 ? 'deed' : 'deeds'}${player.id === session?.playerId ? ' · You' : ''}`, () => portfolio(player.id), 'text-button');
-      portfolioButton.setAttribute('aria-label', `View ${player.name}’s deeds`);
+      const portfolioButton = button(`${count} ${count === 1 ? 'omistus' : 'omistusta'}${player.id === session?.playerId ? ' · Sinä' : ''}`, () => portfolio(player.id), 'text-button');
+      portfolioButton.setAttribute('aria-label', `Näytä pelaajan ${player.name} omistukset`);
       infoBlock.append(portfolioButton);
     }
     row.append(icon, infoBlock, node('span', 'player-cash', game.status === 'lobby' || player.bankrupt ? '' : euro(player.cash)));
     list.append(row);
-  }
-  if (!game || game.status === 'lobby') {
-    for (let index = players.length; index < settings.maxPlayers; index++) {
-      const row = node('div', 'player empty');
-      const detail = node('div');
-      detail.append(node('strong', '', 'Open seat'));
-      row.append(node('span', 'player-icon', '＋'), detail);
-      list.append(row);
-    }
   }
 }
 
@@ -542,8 +549,8 @@ function renderBoard() {
     const asset = game?.assets[tile.id];
     const owner = playerFor(asset?.owner);
     const visitors = playing ? game.players.filter(player => !player.bankrupt && player.position === tile.id) : [];
-    const detail = owner ? `, owned by ${owner.name}${asset.mortgaged ? ', mortgaged' : ''}` : '';
-    const occupants = visitors.length ? `, players here: ${visitors.map(player => player.name).join(', ')}` : '';
+    const detail = owner ? `, omistaja ${owner.name}${asset.mortgaged ? ', pantattu' : ''}` : '';
+    const occupants = visitors.length ? `, pelaajat ${visitors.map(player => player.name).join(', ')}` : '';
     element.setAttribute('aria-label', `${tile.name}${tile.price ? `, ${euro(tile.price)}` : ''}${detail}${occupants}`);
     element.title = tile.name + detail;
     element.classList.toggle('active-tile', visitors.some(player => player.id === game?.turn));
@@ -564,19 +571,29 @@ function renderBoard() {
   });
   const dice = byId('dice');
   const values = game?.dice;
-  dice.setAttribute('aria-label', values ? `Dice: ${values[0]} and ${values[1]}` : 'Dice have not been rolled');
-  for (const [index, die] of [...dice.children].entries()) die.textContent = values ? diceGlyphs[values[index]] : '–';
+  dice.setAttribute('aria-label', values ? `Nopat ${values[0]} ja ${values[1]}` : 'Noppia ei ole vielä heitetty');
+  dice.classList.toggle('is-unrolled', !values);
+  for (const [index, die] of [...dice.children].entries()) {
+    const pips = dicePips[values?.[index] ?? 0];
+    die.replaceChildren(...pips.map(position => {
+      const pip = node('span', 'pip');
+      pip.style.gridArea = `${Math.floor(position / 3) + 1} / ${position % 3 + 1}`;
+      return pip;
+    }));
+  }
+  const status = byId('board-status');
+  const statusText = game?.status === 'playing'
+    ? game.phase === 'auction' ? 'Huutokauppa' : playerFor(game.turn)?.name ?? ''
+    : '';
+  if (status.textContent !== statusText) status.textContent = statusText;
+  status.hidden = !statusText;
 }
 
 function renderFeed(element, entries, chat) {
   const pane = element.parentElement;
   const nearBottom = pane.scrollHeight - pane.clientHeight - pane.scrollTop < 50;
   if (!entries.length) {
-    const empty = node('div', 'empty-feed');
-    const previewMessage = staticPreview ? 'Available during a game.' : 'Create or join a room to get started.';
-    empty.append(node('span', 'empty-icon', chat ? '✉' : '☷'), node('strong', '', chat ? 'No messages yet' : 'The harbor is quiet'),
-      node('span', '', game ? chat ? 'Say hello to your crew.' : 'Moves and deals will appear here.' : previewMessage));
-    element.replaceChildren(empty);
+    element.replaceChildren(node('p', 'empty-feed', chat ? 'Ei viestejä vielä.' : 'Ei tapahtumia vielä.'));
     return;
   }
   const firstId = entries[0].id;
@@ -602,12 +619,25 @@ function renderTabs() {
     tab.tabIndex = selected ? 0 : -1;
     byId(`${name}-pane`).hidden = !selected;
   }
-  if (activeTab === 'chat' && game) seenChat = game.chatId;
+  const roomFeed = byId('room-feed');
+  roomFeed.hidden = !game;
+  if (activeTab === 'chat' && roomFeed.open && game) seenChat = game.chatId;
   const unread = Math.min(80, (game?.chatId ?? 0) - seenChat);
-  byId('unread').hidden = unread <= 0;
-  byId('unread').textContent = unread;
+  for (const id of ['unread', 'feed-unread']) {
+    const badge = byId(id);
+    badge.hidden = unread <= 0;
+    badge.textContent = unread;
+  }
   byId('chat-form').hidden = activeTab !== 'chat' || !game;
 }
+
+byId('room-feed').addEventListener('toggle', () => {
+  renderTabs();
+  if (byId('room-feed').open) {
+    const pane = byId(`${activeTab}-pane`);
+    pane.scrollTop = pane.scrollHeight;
+  }
+});
 
 for (const name of ['activity', 'chat']) {
   const tab = byId(`${name}-tab`);
@@ -652,8 +682,8 @@ function renderEverything() {
 }
 
 function hostDialog() {
-  const content = openDialog('Pass the host role');
-  content.append(node('p', '', 'Choose who can start this game and manage the lobby.'));
+  const content = openDialog('Vaihda huoneen vetäjää');
+  content.append(node('p', '', 'Valitse pelaaja, joka voi aloittaa pelin.'));
   const actions = node('div', 'dialog-actions');
   for (const player of game.players.filter(player => player.id !== session.playerId)) {
     actions.append(actionButton(player.name, 'host', { details: { target: player.id }, after: () => dialog.close() }));
@@ -662,20 +692,20 @@ function hostDialog() {
 }
 
 function confirmBankruptcy() {
-  const content = openDialog('Declare bankruptcy?');
-  content.append(node('p', '', 'This ends your game. Your remaining cash and deeds go to the player you owe, or your deeds return to the bank.'));
+  const content = openDialog('Hakeudutko konkurssiin?');
+  content.append(node('p', '', 'Pelisi päättyy. Käteinen ja tontit siirtyvät velkojalle. Jos velkoja on pankki, tontit palautuvat pankille.'));
   const actions = node('div', 'dialog-actions');
-  actions.append(button('Keep playing', () => dialog.close()), actionButton('Declare bankruptcy', 'bankrupt', { style: 'danger', after: () => dialog.close() }));
+  actions.append(button('Jatka peliä', () => dialog.close()), actionButton('Hakeudu konkurssiin', 'bankrupt', { style: 'danger', after: () => dialog.close() }));
   content.append(actions);
 }
 
 function portfolio(id) {
   const player = playerFor(id);
   if (!player) return;
-  const content = openDialog(`${player.name}’s deeds`);
+  const content = openDialog(`Pelaajan ${player.name} omistukset`);
   const deeds = holdings(id);
-  content.append(node('p', '', `${euro(player.cash)} cash · ${deeds.length} ${deeds.length === 1 ? 'deed' : 'deeds'}`));
-  if (id === session.playerId && !deeds.length) content.append(node('p', '', 'Buy a space you land on or win an auction to acquire a deed.'));
+  content.append(node('p', '', `${euro(player.cash)} käteistä · ${deeds.length} ${deeds.length === 1 ? 'omistus' : 'omistusta'}`));
+  if (id === session.playerId && !deeds.length) content.append(node('p', '', 'Voit ostaa vapaan kohteen, jolle saavut, tai voittaa sen huutokaupassa.'));
   if (deeds.length) content.append(deedList(deeds));
 }
 
@@ -685,7 +715,7 @@ function deedList(tiles) {
     const asset = game?.assets[tile.id];
     const row = node('li');
     const handle = button('', () => viewTile(tile.id));
-    const status = asset?.mortgaged ? 'Mortgaged' : asset?.level === 5 ? 'Hotel' : asset?.level ? `${asset.level} ${asset.level === 1 ? 'house' : 'houses'}` : tile.price ? euro(tile.price) : '';
+    const status = asset?.mortgaged ? 'Pantattu' : asset?.level === 5 ? 'Hotelli' : asset?.level ? `${asset.level} ${asset.level === 1 ? 'talo' : 'taloa'}` : tile.price ? euro(tile.price) : '';
     handle.append(node('span', '', tile.name), node('span', '', status));
     row.append(handle);
     list.append(row);
@@ -728,22 +758,22 @@ function viewTile(id) {
   }
   const asset = game?.assets[id];
   const owner = playerFor(asset?.owner);
-  const type = tile.group ? groups[tile.group].name : tile.type === 'utility' ? 'Utility' : 'Transport';
-  content.append(node('p', '', `${type} · ${owner ? `Owned by ${owner.name}` : 'Unowned'}${asset?.mortgaged ? ' · Mortgaged' : ''}`));
+  const type = tile.group ? groups[tile.group].name : tile.type === 'utility' ? 'Yhtiö' : 'Liikenne';
+  content.append(node('p', '', `${type} · ${owner ? `Omistaja ${owner.name}` : 'Vapaa'}${asset?.mortgaged ? ' · Pantattu' : ''}`));
   const loan = Math.floor(tile.price / 2);
   const release = Math.ceil(loan * 11 / 10);
-  const rows = [['Purchase price', euro(tile.price)], ['Mortgage value', euro(loan)], ['Release cost', euro(release)]];
+  const rows = [['Ostohinta', euro(tile.price)], ['Panttiarvo', euro(loan)], ['Lunastushinta', euro(release)]];
   if (tile.rents) {
-    const labels = ['Base rent', '1 house', '2 houses', '3 houses', '4 houses', 'Hotel'];
+    const labels = ['Perusvuokra', '1 talo', '2 taloa', '3 taloa', '4 taloa', 'Hotelli'];
     rows.push(...tile.rents.map((rent, index) => [labels[index], euro(rent)]));
-    rows.push(['Build cost per level', euro(groups[tile.group].build)]);
+    rows.push(['Rakennushinta', euro(groups[tile.group].build)]);
   } else if (tile.type === 'transport') {
-    rows.push(['1 / 2 / 3 / 4 owned', '€25 / €50 / €100 / €200']);
+    rows.push(['1 / 2 / 3 / 4 omistusta', '€25 / €50 / €100 / €200']);
   } else {
-    rows.push(['One utility owned', '4 × dice total'], ['Both utilities owned', '10 × dice total']);
+    rows.push(['Yksi yhtiö', '4 × silmäluku'], ['Molemmat yhtiöt', '10 × silmäluku']);
   }
   content.append(rateTable(rows));
-  if (tile.rents) content.append(node('p', '', 'Undeveloped rent doubles when one player owns the complete color group.'));
+  if (tile.rents) content.append(node('p', '', 'Koko väriryhmän omistaminen tuplaa rakentamattoman tontin vuokran.'));
   if (!asset || asset.owner !== session?.playerId || !canManage()) return;
   const group = tile.group ? groupTiles[tile.group] : [];
   const levels = group.map(other => game.assets[other.id]?.level ?? 0);
@@ -751,20 +781,20 @@ function viewTile(id) {
   const actions = node('div', 'dialog-actions');
   const options = { details: { tileId: id }, after: () => viewTile(id) };
   if (hasSet && asset.level < 5 && asset.level === Math.min(...levels) && game.phase !== 'debt') {
-    const title = asset.level === 4 ? 'Build hotel' : 'Build house';
+    const title = asset.level === 4 ? 'Rakenna hotelli' : 'Rakenna talo';
     actions.append(actionButton(`${title} · ${euro(groups[tile.group].build)}`, 'build', { ...options, style: 'primary', disabled: me().cash < groups[tile.group].build }));
   }
-  if (asset.level > 0 && asset.level === Math.max(...levels)) actions.append(actionButton('Sell improvement', 'sellBuilding', options));
-  if (!asset.mortgaged && levels.every(level => !level)) actions.append(actionButton(`Mortgage · ${euro(loan)}`, 'mortgage', options));
-  if (asset.mortgaged && game.phase !== 'debt') actions.append(actionButton(`Release mortgage · ${euro(release)}`, 'unmortgage', { ...options, disabled: me().cash < release }));
+  if (asset.level > 0 && asset.level === Math.max(...levels)) actions.append(actionButton('Myy rakennus', 'sellBuilding', options));
+  if (!asset.mortgaged && levels.every(level => !level)) actions.append(actionButton(`Panttaa · ${euro(loan)}`, 'mortgage', options));
+  if (asset.mortgaged && game.phase !== 'debt') actions.append(actionButton(`Lunasta · ${euro(release)}`, 'unmortgage', { ...options, disabled: me().cash < release }));
   content.append(actions);
 }
 
 function tradeDialog() {
   const current = me();
-  const content = openDialog('Propose a trade');
+  const content = openDialog('Tee kauppatarjous');
   const partner = node('select');
-  const partnerLabel = node('label', '', 'Trading partner');
+  const partnerLabel = node('label', '', 'Kauppakumppani');
   partner.id = 'trade-partner';
   partnerLabel.htmlFor = partner.id;
   const candidates = game.players.filter(player => player !== current && !player.bankrupt);
@@ -776,7 +806,7 @@ function tradeDialog() {
   const partnerField = node('div', 'field');
   partnerField.append(partnerLabel, partner);
   const columns = node('div', 'trade-columns');
-  const controls = formWithSubmit('Send offer', () => {
+  const controls = formWithSubmit('Lähetä tarjous', () => {
     const readSide = key => [...columns.querySelectorAll(`input[name="${key}-deed"]:checked`)].map(input => Number(input.value));
     return act('proposeTrade', {
       target: partner.value, giveCash: byId('give-cash').valueAsNumber, takeCash: byId('take-cash').valueAsNumber,
@@ -786,7 +816,7 @@ function tradeDialog() {
   function side(player, key, label) {
     const set = node('fieldset');
     set.append(node('legend', '', label));
-    const cash = field('Cash (€)', `${key}-cash`, 'number');
+    const cash = field('Käteinen (€)', `${key}-cash`, 'number');
     cash.input.value = '0';
     cash.input.min = '0';
     cash.input.max = player.cash;
@@ -800,16 +830,16 @@ function tradeDialog() {
       check.disabled = Boolean(tile.group && groupTiles[tile.group].some(other => game.assets[other.id]?.level));
       const asset = game.assets[tile.id];
       const labelEl = node('label', 'check');
-      labelEl.append(check, document.createTextNode(tile.name + (asset.mortgaged ? ' (mortgaged)' : '')));
+      labelEl.append(check, document.createTextNode(tile.name + (asset.mortgaged ? ' (pantattu)' : '')));
       set.append(labelEl);
     }
     return set;
   }
   const showPartner = () => {
     if (columns.children.length > 1) columns.lastChild.remove();
-    columns.append(side(playerFor(partner.value), 'take', 'You receive'));
+    columns.append(side(playerFor(partner.value), 'take', 'Saat'));
   };
-  columns.append(side(current, 'give', 'You give'));
+  columns.append(side(current, 'give', 'Annat'));
   showPartner();
   partner.addEventListener('change', showPartner);
   controls.form.prepend(partnerField, columns);
@@ -824,32 +854,32 @@ function renderOffer() {
   if (!offer) return;
   const from = playerFor(offer.from);
   const to = playerFor(offer.to);
-  const describe = ({ cash, deeds }) => [cash ? euro(cash) : '', ...deeds.map(id => board[id].name + (game.assets[id]?.mortgaged ? ' (mortgaged)' : ''))].filter(Boolean).join(', ') || 'No cash or deeds';
-  panel.append(node('h2', '', offer.to === session?.playerId ? 'Incoming trade' : 'Trade offer'),
-    node('p', '', `${from.name} offers ${describe(offer.give)}.`),
-    node('p', '', `${to.name} offers ${describe(offer.take)}.`));
+  const describe = ({ cash, deeds }) => [cash ? euro(cash) : '', ...deeds.map(id => board[id].name + (game.assets[id]?.mortgaged ? ' (pantattu)' : ''))].filter(Boolean).join(', ') || 'Ei rahaa tai omistuksia';
+  panel.append(node('h2', '', offer.to === session?.playerId ? 'Saapunut tarjous' : 'Kauppatarjous'),
+    node('p', '', `${from.name} tarjoaa ${describe(offer.give)}.`),
+    node('p', '', `${to.name} tarjoaa ${describe(offer.take)}.`));
   const details = { offerId: offer.id };
   if (offer.to === session?.playerId) {
-    panel.append(actionButton('Accept', 'acceptTrade', { details, style: 'primary' }), actionButton('Decline', 'declineTrade', { details }));
+    panel.append(actionButton('Hyväksy', 'acceptTrade', { details, style: 'primary' }), actionButton('Hylkää', 'declineTrade', { details }));
   }
-  if (offer.from === session?.playerId) panel.append(actionButton('Withdraw', 'cancelTrade', { details }));
+  if (offer.from === session?.playerId) panel.append(actionButton('Peru tarjous', 'cancelTrade', { details }));
 }
 
 byId('directory-button').addEventListener('click', () => {
-  const content = openDialog('Board directory');
-  content.append(node('p', '', 'The spaces are listed clockwise from LÄHTÖ in the upper-left corner.'), deedList(board));
+  const content = openDialog('Laudan ruudut');
+  content.append(node('p', '', 'Ruudut ovat järjestyksessä vasemman yläkulman LÄHTÖ-ruudusta myötäpäivään.'), deedList(board));
 });
 byId('post-button').addEventListener('click', () => viewTile(board.find(tile => tile.type === 'post').id));
 byId('event-button').addEventListener('click', () => viewTile(board.find(tile => tile.type === 'event').id));
 byId('rules-button').addEventListener('click', () => {
-  const content = openDialog('How to play');
+  const content = openDialog('Pelisäännöt');
   const rules = node('div', 'rules-grid');
   const sections = [
-    ['Start a table', 'Two to six players join a private room. Everyone starts with €1,500. The host starts the game and turns follow join order.'],
-    ['Roll and buy', 'Roll two dice and move clockwise. Collect €200 when passing LÄHTÖ. Buy an unowned deed or send it to auction. Doubles earn another roll. Three consecutive doubles send you to Vankila.'],
-    ['Collect rent and build', 'Visitors pay rent to the deed owner. A complete color group doubles undeveloped rent. Build evenly across a complete unmortgaged group. The fifth improvement replaces the four houses with a hotel.'],
-    ['Trade and raise cash', 'During your turn, offer cash or deeds to another player. Sell improvements evenly at half price, then mortgage deeds for cash. Mortgaged deeds earn zero rent. Release a mortgage for the loan plus 10%.'],
-    ['Pay debts and win', 'Debt is paid automatically when you raise enough cash. After 150 seconds on a decision, the game advances, auctions the deed, or resolves an unpaid debt as bankruptcy. Auction bids have 30 seconds. Three missed opening rolls eliminate a player. The last player remaining wins.'],
+    ['Aloita peli', 'Luo huone, jaa kutsulinkki ja aloita peli, kun mukaan on liittynyt vähintään yksi kaveri. Jokainen saa alussa 1 500 €.'],
+    ['Heitä ja osta', 'Kierrä lautaa myötäpäivään. LÄHTÖ-ruudun ohittamisesta saat 200 €. Voit ostaa vapaan kohteen tai lähettää sen huutokauppaan. Tuplat antavat uuden heiton. Kolmet tuplat peräkkäin vievät vankilaan.'],
+    ['Kerää vuokraa ja rakenna', 'Muiden pelaajien tontilla maksat vuokraa. Koko väriryhmä tuplaa rakentamattoman tontin vuokran. Rakenna tasaisesti ryhmän tonteille. Neljän talon jälkeen voit rakentaa hotellin.'],
+    ['Käy kauppaa ja hanki rahaa', 'Tarjoa rahaa tai tontteja omalla vuorollasi. Rakennukset voi myydä puoleen hintaan. Pantatusta tontista ei saa vuokraa. Lunastushinta on pantin määrä ja 10 % korko.'],
+    ['Voita peli', 'Velka maksetaan automaattisesti, kun rahaa on tarpeeksi. Maksamaton velka voi johtaa konkurssiin. Vuoron eri toiminnoille on 150 sekuntia ja huutokauppavuorolle 30 sekuntia. Viimeinen jäljelle jäänyt voittaa.'],
   ];
   for (const [heading, text] of sections) rules.append(node('h3', '', heading), node('p', '', text));
   content.append(rules);
@@ -860,4 +890,3 @@ if (code) {
 }
 renderEverything();
 if (session) void connect();
-else if (code) chooseRoom('join');
