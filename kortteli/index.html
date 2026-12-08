@@ -6,8 +6,8 @@
   <meta name="kortteli-api" content="https://kortteli-huoneet-production.up.railway.app">
   <title>Kortteli – Naantalin kiinteistöpeli</title>
   <meta name="description" content="Osta Naantalin kortteleita, rakenna taloja ja käy kauppaa kavereiden tai bottien kanssa.">
-  <link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=satamahahmot">
-  <script defer src="game.js"></script><script defer src="art.js?v=satamahahmot"></script><script defer src="app.js?v=satamahahmot"></script>
+  <link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=askelvuoro">
+  <script defer src="game.js"></script><script defer src="art.js?v=satamahahmot"></script><script defer src="app.js?v=askelvuoro"></script>
 </head>
 <body>
 <header><div class="topbar">
@@ -25,6 +25,7 @@
     <section class="board-shell" aria-label="Naantalin pelilauta">
       <div class="board-viewport"><div id="board" class="board">
         <div class="center">
+          <div id="walk-note" hidden><strong></strong><small></small></div>
           <div class="chart-lines" aria-hidden="true"></div>
           <div class="center-head"><div class="chart-caption"><span></span>Naantalin merikartta<span></span></div><div class="city-title">Naantali</div></div>
           <img class="island" src="naantali.webp" alt="Naantalin kirkko, vanhankaupungin värikkäät puutalot ja höyrylaiva pienoissaarella">

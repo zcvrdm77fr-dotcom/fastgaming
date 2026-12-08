@@ -15,7 +15,7 @@ dialog{background:#1e2b3c;color:var(--text);border:1px solid #4a5d75;border-radi
 @media(max-width:525px){main{padding:12px 8px}.topbar{padding:0 10px;gap:18px}nav .navcurrent{display:none}nav button{font-size:13px}.heading h1{font-size:30px}.heading .eyebrow{font-size:8.5px}.outline{min-height:33px;padding:7px 10px}.board{aspect-ratio:1;gap:1.4px;border-width:1px}.board-shell{border-radius:8px;padding:3px}.tile{border:1px solid #536474;border-radius:2px;padding:1px}.tile-name{font-size:clamp(6.7px,1.72cqw,9px);letter-spacing:-.12px}.tile .price{font-size:clamp(6px,1.52cqw,8px)}.tile .piece-art{width:5.5cqw;height:4cqw}.corner .piece-art{width:6.2cqw;height:4.7cqw}.corner .tile-name{font-size:2cqw}.island-pick{font-size:1.9cqw;padding:.7cqw 1.5cqw}.chart-caption{font-size:1.5cqw}.city-title{font-size:10.5cqw}aside{grid-template-columns:1fr}.turn-middle{min-height:62px;padding:6px 0 8px}.roster{grid-template-columns:repeat(2,minmax(0,1fr))}.player{grid-template-columns:32px minmax(0,1fr);gap:0 7px}.avatar{width:32px;height:32px;grid-row:span 2}.avatar .piece-art{width:39px;height:30px}.money{grid-column:2;font-size:12px}.player-sub{font-size:10px}.player-name{font-size:13px}.logpanel{grid-column:auto}.board-shell{box-shadow:0 3px 0 #090f1a}.tools .iconbtn{width:28px}footer span:last-child{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-.board[data-traveler="0"] .tokens [data-pawn="0"],.board[data-traveler="1"] .tokens [data-pawn="1"],.board[data-traveler="2"] .tokens [data-pawn="2"],.board[data-traveler="3"] .tokens [data-pawn="3"]{visibility:hidden}
+
 .player.current{background:color-mix(in srgb,var(--pc,#ae91ff) 15%,#202839);border-color:color-mix(in srgb,var(--pc,#ae91ff) 45%,#344154)}
 
 .heading-actions{display:flex;align-items:center;gap:7px}.zoom-toggle{display:none}.board-viewport{min-width:0}
@@ -67,4 +67,12 @@ header{background:#122c2a;border-bottom:3px double #b29d6e}
 .tile[data-crew="2"] .tokens{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tile:is([data-crew="3"],[data-crew="4"]) .tokens{grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr))}
 .tile[data-crew="3"] .token:last-child{grid-column:span 2}
-.token.moving{position:absolute;left:0;top:0;width:8cqw;height:8cqw;z-index:9;pointer-events:none}
+
+
+/* Each footprint stays on the board for two more beats, including at corners. */
+.tile[data-footstep]{outline:3px solid #fff3ad;outline-offset:-3px;box-shadow:inset 0 0 0 5px #9f782f}
+.tile[data-trail]:not([data-footstep]){outline:2px dashed #e2c57f;outline-offset:-3px}
+#walk-note{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:92%;padding:.55em 1em;text-align:center;background:#fff0cd;color:#273d35;border-left:5px solid var(--walker);box-shadow:0 3px 12px #112c2780;pointer-events:none}
+#walk-note strong,#walk-note small{display:block}
+#walk-note strong{font:italic 800 clamp(18px,3.8cqw,38px)/1.1 var(--display)}
+#walk-note small{margin-top:3px;font:600 clamp(11px,1.8cqw,17px)/1.3 system-ui}
