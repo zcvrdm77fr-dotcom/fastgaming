@@ -117,7 +117,12 @@ function makeServer({dataDir=process.env.DATA_DIR||process.env.RAILWAY_VOLUME_MO
     }catch(error){if(!error.status)console.error("Kortteli:",error.message);json(res,error.status||500,{error:error.status?error.message:"Palvelimen tallennus epäonnistui."});}
   });
 }
-if(require.main===module){
+if (require.main === module && process.env.FASTGAMING_GATEWAY === "1") {
+  import("../railway.mjs").catch(error => {
+    console.error("Fastgaming startup failed:", error);
+    process.exitCode = 1;
+  });
+} else if(require.main===module){
   const host=process.env.HOST||"0.0.0.0",port=Number(process.env.PORT||3000);
   makeServer().listen(port,host,()=>console.log("Kortteli käynnissä: http://localhost:"+port));
 }

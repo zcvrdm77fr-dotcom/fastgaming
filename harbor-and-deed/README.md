@@ -28,7 +28,7 @@ The app uses Node.js built-ins with zero third-party runtime dependencies. Run `
 
 ## Railway-julkaisu
 
-Yhdistetty palvelu käynnistyy repon juuresta komennolla `npm start`. Railway-palvelun lähde on repon `main`-haara, juurihakemisto on `/` ja käyttöön otetaan juuren `Dockerfile` ja `railway.json`. Nykyinen verkkotunnus, portti ja tallennuslevy säilytetään.
+Yhdistetty palvelu käynnistyy repon juuresta komennolla `npm start`. Railway-palvelun lähde on repon `main`-haara, ja sen Docker-koonnin juurihakemisto voi olla `/` tai nykyisen Kortteli-palvelun `/kortteli`. Kumpikin käynnistää yhteisen palvelimen. Nykyinen verkkotunnus, portti ja tallennuslevy säilytetään.
 
 Korttelin reitit pysyvät palvelimen juuressa. Harbor & Deedin reitit ovat osoitepolussa `/harbor-and-deed`. Pelien tallenteet ovat eri tiedostoissa. Jos Railway ilmoittaa liitetyn levyn muuttujassa `RAILWAY_VOLUME_MOUNT_PATH`, Harbor & Deed tallentaa sen `harbor-and-deed/`-alikansioon. `HARBOR_DB_PATH` asettaa tarvittaessa erillisen SQLite-polun. Palvelulle riittää yksi instanssi.
 

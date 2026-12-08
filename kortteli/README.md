@@ -30,7 +30,7 @@ npm start
 
 Avaa `http://localhost:3000`. Lähiverkossa avaa peli isäntäkoneen lähiverkko-osoitteella, jotta sama osoite toimii jaetussa kutsussa. Palvelin tallentaa oletuksena kansioon `data/`. Käytä yhtä prosessia kutakin tallennuskansiota kohden. Voit asettaa osoitteen, portin ja tallennuskansion muuttujilla `HOST`, `PORT` ja `DATA_DIR`.
 
-Railwayssa julkaise `kortteli/` palvelun juurena ja liitä pysyvä levy polkuun `/data`. Palvelin käyttää Railwayn ilmoittamaa levyn liitospolkua. Jos julkaiset oman Pages-version, aseta palvelimen osoite `index.html`-tiedoston `kortteli-api`-kenttään ja Pages-sivuston alkuperä palvelimen `CORS_ORIGINS`-muuttujaan. Saat palvelun tilan osoitteesta `/api/status`.
+Railwayn Docker-julkaisu käynnistää Korttelin ja Harbor & Deedin samassa palvelussa. Palvelun juureksi käy sekä koko repo että `kortteli/`. Alikansion Dockerfile hakee yhteisen käynnistimen ja Harbor & Deedin samasta GitHub-commitista muuttujan `RAILWAY_GIT_COMMIT_SHA` avulla. Pelkästä alikansiosta tehdyssä paikallisessa Docker-koonnissa voit antaa halutun commitin samalla build-argumentilla. Liitä pysyvä levy polkuun `/data`. Palvelin käyttää Railwayn ilmoittamaa levyn liitospolkua. Jos julkaiset oman Pages-version, aseta palvelimen osoite `index.html`-tiedoston `kortteli-api`-kenttään ja Pages-sivuston alkuperä palvelimen `CORS_ORIGINS`-muuttujaan. Saat palvelun tilan osoitteesta `/api/status`.
 
 Pelivalikon vieressä oleva **3D** kallistaa laudan. Pienellä näytöllä suurennuslasi avaa vieritettävän lähikuvan. Valitse ruutu nähdäksesi sen hinnan, vuokran ja seuraavan rakennuksen tuoton.
 
