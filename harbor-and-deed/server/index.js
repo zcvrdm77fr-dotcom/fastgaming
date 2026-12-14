@@ -48,6 +48,9 @@ const rate = new Map();
 const staticTypes = {
   '/': 'text/html; charset=utf-8',
   '/app.js': 'text/javascript; charset=utf-8',
+  '/kortteli/shared/table.css': 'text/css; charset=utf-8',
+  '/kortteli/shared/icons.js': 'text/javascript; charset=utf-8',
+  '/kortteli/shared/harbor.svg': 'image/svg+xml',
   '/board.js': 'text/javascript; charset=utf-8',
   '/options.js': 'text/javascript; charset=utf-8',
   '/memes/upi.webp': 'image/webp',
@@ -196,7 +199,7 @@ export async function handleHarborRequest(req, res) {
     }
     if ((method === 'GET' || method === 'HEAD') && Object.hasOwn(staticTypes, path)) {
       const file = path === '/' ? 'index.html' : path.slice(1);
-      const data = readFileSync(`${root}/public/${file}`);
+      const data = readFileSync(file.startsWith('kortteli/shared/') ? `${root}/../${file}` : `${root}/public/${file}`);
       res.writeHead(200, {
         ...security, 'Content-Type': staticTypes[path], 'Content-Length': data.length,
         'Cache-Control': path === '/' ? 'no-cache' : 'public, max-age=300',

@@ -2,6 +2,8 @@
 
 Harbor & Deed is an original property-trading browser game set in Naantali, Finland. Two to eight players share a 36-space board, buy and develop deeds, negotiate deals, and race to become the last solvent player. The game uses a custom visual identity and a compact layout designed for small screens.
 
+![Harbor & Deed Naantalissa](pelipoyta.webp)
+
 ## Pelaa selaimessa
 
 Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.5.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
@@ -64,13 +66,14 @@ Aja `supabase/migrations/*_harbor_multiplayer_rooms.sql` kohdeprojektin tietokan
 - **Settle debts and win.** Sell improvements back to the bank for half their build cost, mortgage deeds, or trade for cash. A debt settles automatically once the debtor can pay. If they declare bankruptcy or the debt timer expires, they are eliminated. A player creditor receives the remaining cash and deeds. Bank debts send deeds back to the bank. The last active player wins.
 - **Keep the game moving.** Ordinary decisions allow 150 seconds and auction turns allow 30 seconds. When a timer expires, the game advances, auctions the available deed, passes an auction bid, or resolves an unpaid debt. Three missed opening rolls eliminate a player. A fresh roll resets their idle count.
 
-Select a board space for its deed, purchase price, rent schedule, and available actions. Open **Omistukset** on your turn to see your deeds. **Laudan ruudut** lists all spaces in play order and makes them easier to read on small screens.
+Click the dice or **Heitä noppia** on your turn. **Yllätys** and **Posti** open the deck descriptions. The activity log and chat are below the dice. Select a board space for its deed, purchase price, rent schedule, and available actions. **Omat omistukset** lists your deeds. On small screens, use the magnifying glass to zoom and pan. **Laudan ruudut** lists all spaces in play order and makes them easier to read on small screens.
 
 ## Repository layout
 
 | Path | Role |
 | --- | --- |
-| `public/index.html`, `public/style.css`, `public/app.js` | Interface, responsive square board, room lobby, controls, chat, and state updates |
+| `public/index.html`, `public/style.css`, `public/app.js` | Interface, responsive board, room lobby, controls, chat, and state updates |
+| `../kortteli/shared/` | Shared board styles, icons and harbor illustration. Keep this folder alongside the game when hosting the frontend. |
 | `public/board.js` | Shared board definition, name and valuation order, tile metadata, and token styles |
 | `public/game.js`, `public/cards.js` | Authoritative rules and themed event decks |
 | `public/options.js` | Lobby defaults, room settings, and map catalogue |

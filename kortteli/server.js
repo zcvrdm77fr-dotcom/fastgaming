@@ -5,7 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const Game = require("./game.js");
 const TYPES = {".html":"text/html",".css":"text/css",".js":"text/javascript",".svg":"image/svg+xml",".webp":"image/webp",".woff":"font/woff"};
-const files = new Set(["index.html","style.css","game.js","app.js","naantali.webp","art.js","fonts/barlow-condensed.woff","fonts/OFL.txt","icon.svg","LICENSE"]);
+const files = new Set(["index.html","shared/harbor.svg","shared/table.css","shared/icons.js","style.css","game.js","app.js","naantali.webp","art.js","fonts/barlow-condensed.woff","fonts/OFL.txt","icon.svg","LICENSE"]);
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const roomTTL = 7*24*60*60*1000;
 const timestamp = () => Date.now();
@@ -47,7 +47,9 @@ function makeServer({dataDir=process.env.DATA_DIR||process.env.RAILWAY_VOLUME_MO
     try{
       const url=new URL(req.url,"http://localhost");
       if(!url.pathname.startsWith("/api/")){
-        const name=url.pathname==="/"?"index.html":url.pathname.slice(1);
+        // The gateway serves shared artwork for both games from this allowlist.
+        const pathname=url.pathname.replace(/^\/kortteli\/shared\//,"/shared/");
+        const name=pathname==="/"?"index.html":pathname.slice(1);
         if(!["GET","HEAD"].includes(req.method)||!files.has(name))fail(404,"Sivua ei löytynyt.");
         const data=fs.readFileSync(path.join(__dirname,name));
         res.writeHead(200,{"Content-Type":(TYPES[path.extname(name)]||"text/plain")+"; charset=utf-8"});

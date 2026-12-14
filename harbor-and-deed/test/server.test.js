@@ -81,7 +81,7 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     const home = await fetch(app.origin + '/');
     assert.equal(home.status, 200);
     assert.match(await home.text(), /Harbor &amp; Deed/);
-    const assets = ['/app.js', '/board.js', '/options.js', '/style.css', '/favicon.ico', '/memes/upi.webp', '/memes/lokki.webp'];
+    const assets = ['/app.js', '/kortteli/shared/icons.js', '/kortteli/shared/harbor.svg', '/kortteli/shared/table.css', '/board.js', '/options.js', '/style.css', '/favicon.ico', '/memes/upi.webp', '/memes/lokki.webp'];
     await Promise.all(assets.map(async asset => {
       const result = await fetch(app.origin + asset, { method: 'HEAD' });
       assert.equal(result.status, 200, asset);
@@ -167,6 +167,16 @@ test('the shared Railway entry point serves Kortteli and allows only the configu
   const base = app.origin + '/harbor-and-deed';
   try {
     assert.equal((await (await fetch(app.origin + '/api/status')).json()).game, 'kortteli');
+    // Static Pages URLs and the gateway mount the same boards at different depths.
+    for (const [page, directory] of [[app.origin + '/', 'shared/'], [base + '/', '../../kortteli/shared/']]) {
+      const html = await (await fetch(page)).text();
+      for (const [file, type] of [['table.css', 'text/css'], ['icons.js', 'javascript'], ['harbor.svg', 'image/svg+xml']]) {
+        if (file !== 'harbor.svg') assert.ok(html.includes(directory + file));
+        const response = await fetch(new URL(directory + file, page));
+        assert.equal(response.status, 200);
+        assert.ok(response.headers.get('content-type').includes(type));
+      }
+    }
     const health = await fetch(base + '/healthz', { headers: { Origin: pages } });
     assert.equal(health.status, 200);
     assert.equal(health.headers.get('access-control-allow-origin'), pages);
