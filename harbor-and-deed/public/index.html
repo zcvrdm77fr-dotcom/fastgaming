@@ -2,76 +2,84 @@
 <html lang="fi">
 <head>
   <meta charset="utf-8">
-  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#101529">
   <meta name="description" content="Naantali-aiheinen kiinteistöpeli 2–8 pelaajalle.">
   <title>Harbor &amp; Deed · Naantali</title>
   <link rel="icon" href="./favicon.ico">
-  <link rel="stylesheet" href="./style.css?v=1.4.0">
-  <script type="module" src="./app.js?v=1.5.0"></script>
+  <link rel="stylesheet" href="../../kortteli/shared/table.css?v=1">
+  <script src="../../kortteli/shared/icons.js?v=1"></script>
+  <link rel="stylesheet" href="./style.css?v=harbor-night">
+  <script type="module" src="./app.js?v=harbor-night"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <h1 class="brand">Harbor &amp; Deed</h1>
+      <h1 class="brand"><span class="logo" data-icon="anchor"></span>Harbor &amp; Deed</h1>
       <div class="head-actions">
         <span id="connection" class="connection" hidden><i aria-hidden="true"></i><span id="connection-label"></span></span>
-        <button id="rules-button" class="button button-outline" type="button">Pelisäännöt</button>
+        <button id="directory-button" class="button button-outline" type="button" aria-label="Laudan ruudut" title="Laudan ruudut"><span data-icon="grid"></span><span>Laudan ruudut</span></button>
+        <button id="rules-button" class="button button-outline" type="button" aria-label="Pelisäännöt" title="Pelisäännöt"><span data-icon="book"></span><span>Pelisäännöt</span></button>
+        <button id="zoom" class="button button-outline" type="button" aria-label="Suurenna lautaa" title="Suurenna lautaa" aria-pressed="false"><span data-icon="zoom"></span></button>
+        <button id="fullscreen" class="button button-outline" type="button" aria-label="Koko näyttö" title="Koko näyttö" aria-pressed="false" hidden><span data-icon="expand"></span></button>
       </div>
     </div>
   </header>
   <main class="shell">
     <div class="table-layout">
-      <aside class="table-sidebar" aria-label="Pelin ohjaimet">
-        <div class="panel room-panel">
-          <section class="stage" id="stage"></section>
-          <section class="players-panel" id="players-panel" hidden>
-            <div class="panel-heading"><h2>Pelaajat</h2><span class="counter" id="player-count"></span></div>
-            <div id="players" class="players"></div>
-          </section>
-          <section class="owned-panel" aria-labelledby="owned-title">
-            <div class="panel-heading"><h2 id="owned-title">Omat omistukset</h2><span class="counter" id="owned-count">0</span></div>
-            <div id="owned-deeds" class="owned-deeds"></div>
-          </section>
-        </div>
-
-        <section class="panel offer-panel" id="offer-panel" hidden></section>
-        <details class="panel harbor-panel" id="room-feed" hidden>
-          <summary class="feed-summary">Tapahtumat ja chat <span class="unread" id="feed-unread" hidden></span></summary>
-          <div class="tabs" role="tablist" aria-label="Huoneen viestit">
-            <button type="button" id="activity-tab" role="tab" aria-controls="activity-pane" aria-selected="true">Tapahtumat</button>
-            <button type="button" id="chat-tab" role="tab" aria-controls="chat-pane" aria-selected="false" tabindex="-1">Chat <span class="unread" id="unread" hidden></span></button>
-          </div>
-          <div class="feed" id="activity-pane" role="tabpanel" aria-labelledby="activity-tab" tabindex="0">
-            <div class="feed-items" id="activity" role="log" aria-label="Pelitapahtumat"></div>
-          </div>
-          <div class="feed" id="chat-pane" role="tabpanel" aria-labelledby="chat-tab" tabindex="0" hidden>
-            <div class="feed-items" id="chat" role="log" aria-label="Huoneen chat"></div>
-          </div>
-          <form id="chat-form" class="chat-form" hidden>
-            <label class="sr-only" for="chat-message">Viesti</label>
-            <input id="chat-message" maxlength="280" placeholder="Kirjoita viesti…" autocomplete="off" required>
-            <button class="button button-primary send-button" type="submit" aria-label="Lähetä viesti">↑</button>
-          </form>
-        </details>
-      </aside>
-
       <section class="board-column" aria-label="Pelilauta">
         <div class="board" id="board">
           <div class="board-center">
+            <div class="skyline" aria-hidden="true"><div class="city">Naantali</div></div>
             <div class="board-turn">
-              <div class="dice" id="dice" role="img" aria-label="Noppia ei ole vielä heitetty">
-                <span class="die" aria-hidden="true"></span><span class="die" aria-hidden="true"></span>
+              <button type="button" class="deck" id="event-deck"><span data-icon="event"></span><strong></strong></button>
+              <div class="roll-area">
+                <button type="button" class="dice" id="dice" disabled aria-label="Noppia ei ole vielä heitetty">
+                  <span class="die" aria-hidden="true"></span><span class="die" aria-hidden="true"></span>
+                </button>
+                <p id="board-status" class="board-status" aria-live="polite" hidden></p>
+                <div id="roll-action"></div>
               </div>
-              <p id="board-status" class="board-status" aria-live="polite" hidden></p>
+              <button type="button" class="deck" id="post-deck"><span data-icon="post"></span><strong></strong></button>
             </div>
+            <details class="harbor-panel" id="room-feed" open hidden>
+              <summary class="feed-summary"><span data-icon="history"></span>Tapahtumat ja chat <span class="unread" id="feed-unread" hidden></span><span data-icon="chevron"></span></summary>
+              <div class="feed-body">
+                <div class="tabs" role="tablist" aria-label="Huoneen viestit">
+                  <button type="button" id="activity-tab" role="tab" aria-controls="activity-pane" aria-selected="true"><span data-icon="history"></span>Tapahtumat</button>
+                  <button type="button" id="chat-tab" role="tab" aria-controls="chat-pane" aria-selected="false" tabindex="-1"><span data-icon="chat"></span>Chat <span class="unread" id="unread" hidden></span></button>
+                </div>
+                <div class="feed" id="activity-pane" role="tabpanel" aria-labelledby="activity-tab" tabindex="0">
+                  <div class="feed-items" id="activity" role="log" aria-label="Pelitapahtumat"></div>
+                </div>
+                <div class="feed" id="chat-pane" role="tabpanel" aria-labelledby="chat-tab" tabindex="0" hidden>
+                  <div class="feed-items" id="chat" role="log" aria-label="Huoneen chat"></div>
+                </div>
+                <form id="chat-form" class="chat-form" hidden>
+                  <label class="sr-only" for="chat-message">Viesti</label>
+                  <input id="chat-message" maxlength="280" placeholder="Kirjoita viesti…" autocomplete="off" required>
+                  <button class="button button-primary send-button" type="submit" aria-label="Lähetä viesti"><span data-icon="send"></span></button>
+                </form>
+              </div>
+            </details>
           </div>
         </div>
-        <div class="board-footer"><button type="button" class="text-button" id="directory-button">Laudan ruudut <span aria-hidden="true">↗</span></button></div>
       </section>
+      <aside class="table-sidebar" aria-label="Pelin ohjaimet">
+        <section class="panel stage" id="stage"></section>
+        <section class="panel offer-panel" id="offer-panel" hidden></section>
+        <section class="panel players-panel" id="players-panel" hidden>
+          <div class="panel-heading"><h2><span data-icon="users"></span>Pelaajat</h2><span class="counter" id="player-count"></span></div>
+          <div id="players" class="players"></div>
+        </section>
+        <section class="panel owned-panel" aria-labelledby="owned-title">
+          <div class="panel-heading"><h2 id="owned-title"><span data-icon="houses"></span>Omat omistukset</h2><span class="counter" id="owned-count">0</span></div>
+          <div id="owned-deeds" class="owned-deeds"></div>
+        </section>
+      </aside>
     </div>
   </main>
-
   <dialog id="dialog" aria-labelledby="dialog-title">
     <header class="dialog-head"><h2 id="dialog-title"></h2><button class="close-button" id="dialog-close" type="button" aria-label="Sulje ikkuna">×</button></header>
     <div id="dialog-content" class="dialog-content"></div>

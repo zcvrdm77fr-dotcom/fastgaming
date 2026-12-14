@@ -82,7 +82,16 @@ function boardSound(kind){
 }
 function button(act,label,cls="action",disabled=false){return '<button type="button" class="'+cls+'" data-action="'+act+'" '+(disabled?"disabled":"")+'>'+label+'</button>';}
 const coord=i=>i<=7?[8,8-i,"bottom"]:i<=14?[15-i,1,"left"]:i<=21?[1,i-13,"top"]:[i-20,8,"right"];
-const shortName={"Naantalin satama":"Naantalin satama","Vierasvenesatama":"Vierasvene&shy;satama","Muumimaailma":"Muumi&shy;maailma","Kiinteistövero":"Kiinteistö&shy;vero","Vanhakaupunki":"Vanha&shy;kaupunki"};
+// Keep the full place names in the DOM. Only the artwork varies by view.
+const wrapName = name => name.replace(/^(Vierasvene|Muumi|Kiinteistö|Vanha)(?=satama|maailma|vero|kaupunki)/,"$1<wbr>");
+const flatIcons = {
+  park: "sun", grove: "tree", hangout: "cafe", prisma: "market", beach: "sun",
+  oldtown: "houses", chance: "event",
+};
+const deck = $("#chance-deck");
+const chanceSpace = G.board.findIndex(tile => tile.type === "chance");
+deck.dataset.tile = chanceSpace;
+deck.innerHTML = '<span data-icon="event">'+window.boardIcon("event")+'</span><strong>'+G.board[chanceSpace].name+'</strong>';
 const tileArt=t=>art(t.art||t.type);
 function pawn(id){
   return '<span class="token" data-pawn="'+id+'" style="--pc:'+colors[id]+'" aria-hidden="true">'+art(pieces[id])+'</span>';
@@ -92,6 +101,7 @@ function lobbyState(){
 }
 function renderBoard(){
   const waiting=room&&!room.game,s=waiting?lobbyState():state(),root=$("#board");
+  const models=$(".board-shell").classList.contains("in-3d");
   G.board.forEach((t,i)=>{
     let cell=document.getElementById("tile-"+i);
     if(!cell){cell=document.createElement("button");cell.id="tile-"+i;cell.dataset.tile=i;root.appendChild(cell);}
@@ -103,12 +113,19 @@ function renderBoard(){
     cell.toggleAttribute("data-footstep",travel?.tile===i);
     cell.toggleAttribute("data-trail",!!travel && travel.route.slice(Math.max(0,travel.step-2),travel.step).includes(i));
     cell.className=["tile",side,t.type,t.price?"hasband":"",i%7===0?"corner":"",focus?"occupied":"",t.art==="crown"?"prime":""].join(" ");
-    cell.style.gridArea=row+" / "+col;cell.style.setProperty("--color",G.groups[t.group]?.[1]||"#d6ceae");cell.style.setProperty("--pc",focus?colors[focus.id]:"transparent");
+    cell.style.gridArea=row+" / "+col;
+    if(t.price)cell.style.setProperty("--color",G.groups[t.group][1]);
+    cell.style.setProperty("--pc",focus?colors[focus.id]:"transparent");
+    cell.classList.toggle("event",t.type==="chance");
+    cell.classList.toggle("rest",t.type==="park");
+    cell.classList.toggle("long-label",t.name.split(" ").some(word=>word.length>11));
     cell.setAttribute("aria-label",t.name+(t.price?", "+cash(t.price):"")+(d.owner>=0?", omistaja "+s.players[d.owner].name:"")+(pawns.length?", ruudussa "+pawns.map(({p})=>p.name).join(", "):""));
     // Hiiri näyttää pikakortin. Kosketus ja Enter avaavat koko omistuskortin.
     cell.title=t.price?[t.name,d.owner<0?"Pankin tontti":"Omistaja: "+s.players[d.owner].name,"Vuokra "+cash(G.rent(s,i)),G.levelName(d.houses)].join(" · "):t.name;
     const markers=d.houses?'<span class="homes" title="'+G.levelName(d.houses)+'">'+(d.houses===G.maxLevel?'★':'▪'.repeat(d.houses))+'</span>':"";
-    cell.innerHTML=(t.price?'<span class="band"></span>':'')+tileArt(t)+'<span class="tile-name">'+(shortName[t.name]||t.name)+'</span>'+
+    const key=t.type==="park"?t.type:t.art;
+    const picture=models?tileArt(t):window.boardIcon(flatIcons[key]||key);
+    cell.innerHTML=(t.price?'<span class="band"></span>':'')+picture+'<span class="tile-name">'+wrapName(t.name)+'</span>'+
       (t.price?'<span class="price">'+cash(t.price)+'</span>':i===0?'<span class="price">+200 €</span>':"")+
       (d.owner>=0?'<span class="owned" style="--pc:'+colors[d.owner]+'" aria-hidden="true"></span>':"")+markers+
       '<span class="tokens">'+pawns.map(({id})=>pawn(id)).join("")+'</span>';
@@ -143,6 +160,7 @@ function turn(){
   if(tray.dataset.faces!==faces){
     tray.dataset.faces=faces;tray.innerHTML=die(dice[0])+die(dice[1]);
   }
+  deck.classList.toggle("drawn",!waiting && !travel && s.notice?.startsWith("Sattuma:"));
   tray.hidden=!!waiting;tray.disabled=!(me && s.phase==="roll" && !p.jailed);
   tray.setAttribute("aria-label",!tray.disabled?"Heitä nopat laudalla":s.dice?"Nopat: "+dice.join(" ja "):"Nopat");
   const round='<span class="round">Kierros <b>'+(waiting?1:s.round)+'</b> / '+(waiting?room.roundLimit:(s.roundLimit||G.rounds))+'</span>';
@@ -157,8 +175,9 @@ function roster(){
   const s=state();
   $("#players").innerHTML='<div class="panel-heading"><h2 class="panel-title">'+icon("users")+' Pelaajat</h2><span class="counter">'+s.players.length+' / 4</span></div><div class="roster">'+s.players.map((p,i)=>{
     const current=s.phase!=="over"&&G.actor(s)===i;
-    const count=G.holdings(s,i).length;
-    return '<button class="player '+(current?"current ":"")+(p.out?"out":"")+'" data-player="'+i+'" style="--pc:'+colors[i]+'"><span class="avatar" style="--pc:'+colors[i]+'">'+art(pieces[i])+'</span><span><span class="player-name">'+esc(p.name)+'</span><span class="player-sub">'+(p.out?"Konkurssissa":current?"Vuorossa":p.bot?"Botti":room?.you===i?"Sinä":"Pelaaja")+' · '+count+(count===1?' kohde':' kohdetta')+'</span></span><span class="money">'+cash(p.cash)+'</span></button>';
+    const owned=G.holdings(s,i),count=owned.length;
+    const bands=owned.map(id=>'<i style="--color:'+G.groups[G.board[id].group][1]+'" title="'+G.board[id].name+'"></i>').join("");
+    return '<button class="player '+(current?"current ":"")+(p.out?"out":"")+'" data-player="'+i+'" style="--pc:'+colors[i]+'"><span class="avatar" style="--pc:'+colors[i]+'">'+art(pieces[i])+'</span><span><span class="player-name">'+esc(p.name)+'</span><span class="player-sub">'+(p.out?"Konkurssissa":current?"Vuorossa":p.bot?"Botti":room?.you===i?"Sinä":"Pelaaja")+' · '+count+(count===1?' kohde':' kohdetta')+'</span><span class="strips" aria-hidden="true">'+bands+'</span></span><span class="money">'+cash(p.cash)+'</span></button>';
   }).join("")+'</div><div class="management">'+button("assets",icon("home")+" Omistukset","linkbtn")+button("trade",icon("trade")+" Kauppa","linkbtn")+'</div>';
 }
 function message(text){return esc(text).replace(/ heitti ([1-6]) \+ ([1-6])(?=[ .])/," heitti $1 ja $2").replace(/^Sinä heitti /,"Heitit ").replace(/^Sinä osti /,"Ostit ").replace(/^Sinä tarjoaa /,"Tarjoat ").replace(/^Sinä saapui /,"Saavuit ").replace(/^Sinä maksaa /,"Maksat ").replace(/^Sinä jätti /,"Jätit ").replace(/^Sinä joutui /,"Jouduit ").replace(/^Sinä vapautui /,"Vapauduit ").replace(/^Sinä rakensi /,"Rakensit ").replace(/^Sinä avasi /,"Avasit ").replace(/^Sinä ohitti /,"Ohitit ").replace(/^Ohitit lähdön ja sai/,"Ohitit lähdön ja sait").replaceAll("Sinä saa ","Saat ").replaceAll("Sinä maksaa ","Maksat ").replaceAll("pelaajalle Sinä","sinulle");}
@@ -311,11 +330,30 @@ function updateAccounts(s,scope){
     delta.animate([{opacity:1,transform:"translateY(4px)"},{opacity:1,offset:.7},{opacity:0,transform:"translateY(-8px)"}],{duration:1450});
   });
 }
+function portfolioOwner(s){
+  if(room)return room.you;
+  // A local hot-seat game follows the current player. In solo play keep
+  // the human's portfolio visible while the bots take their turns.
+  const humans=s.players.filter(player=>!player.bot);
+  return humans.length===1?s.players.indexOf(humans[0]):s.turn;
+}
+function deedItems(s,ids){
+  return '<div class="itemlist">'+ids.map(id=>'<button data-tile="'+id+'" style="--color:'+G.groups[G.board[id].group][1]+'"><span>'+G.board[id].name+'</span><small>'+G.levelName(s.deeds[id].houses)+'</small></button>').join("")+'</div>';
+}
+function renderHoldings(s){
+  const panel=$("#holdings");
+  const who=s?portfolioOwner(s):null;
+  const ids=s?G.holdings(s,who):[];
+  panel.hidden=!ids.length;
+  if(panel.hidden)return;
+  panel.innerHTML='<div class="panel-heading"><h2 class="panel-title">'+icon("home")+' '+esc(s.players[who].name)+' · Omistukset</h2><span class="counter">'+ids.length+'</span></div>'+deedItems(s,ids);
+}
 function render(){
   animateMove();
   if(travel){turn();scheduleBot();return;}
   renderBoard();turn();roster();const s=state();
   const waiting=room&&!room.game,scope=room?room.code:local;
+  renderHoldings(waiting?null:s);
   updateAccounts(waiting?null:s,scope);updateJournal(waiting?null:s,scope);
   const items=waiting?["Kaverit kokoontuvat vielä laituriin."]:journal.lines;
   const latest=message(items[0]||"Nopat odottavat heittäjää.");
@@ -402,7 +440,7 @@ function tileInfo(i){
 function playerInfo(i){
   const s=state();activeId=i;const p=s.players[i],owned=G.holdings(s,i);
   show("assets",p.name+" · Omistukset",'<div class="modal-content">'+stat("Käteinen",cash(p.cash))+stat("Kokonaisvarallisuus",cash(G.worth(s,i)))+
-    (owned.length?'<div class="itemlist">'+owned.map(k=>'<button data-tile="'+k+'" style="--color:'+G.groups[G.board[k].group][1]+'"><span>'+G.board[k].name+'</span><small>'+G.levelName(s.deeds[k].houses)+'</small></button>').join("")+'</div>':'<p>Ei vielä omistuksia.</p>')+'<p>Kun omistat koko väriryhmän, valitse tontti rakentaaksesi talon.</p></div>');
+    (owned.length?deedItems(s,owned):'<p>Ei vielä omistuksia.</p>')+'<p>Kun omistat koko väriryhmän, valitse tontti rakentaaksesi talon.</p></div>');
 }
 function tradeForm(){
   const s=state();if(s.phase==="trade"){review();return;}
@@ -484,6 +522,7 @@ document.addEventListener("submit",async e=>{
 });
 function setCamera(on){
   $(".board-shell").classList.toggle("in-3d",on);
+  renderBoard();
   const control=$(".camera-toggle");
   control.setAttribute("aria-pressed",String(on));
   control.setAttribute("aria-label",on?"Poista 3D-näkymä":"Kytke 3D-näkymä");
@@ -518,7 +557,7 @@ document.addEventListener("click",async e=>{
     case "sound":sound=!sound;save("kortteli.sound",sound);if(sound)boardSound("coins");render();break;
     case "close":close();break;case "rules":rules();break;case "new":menu();break;case "localform":localForm();break;case "settings":settings();break;
     case "online":case "create-tab":online("create");break;case "join-tab":online("join");break;case "lobby":lobby();break;case "start-room":await roomStart();break;
-    case "log":show("log","Sataman lokikirja",history(journal.lines));break;case "assets":playerInfo(room?room.you:state().turn);break;
+    case "log":show("log","Sataman lokikirja",history(journal.lines));break;case "assets":playerInfo(portfolioOwner(state()));break;
     case "trade":tradeForm();break;case "review":review();break;case "results":results();break;
     case "build":{const id=activeId;close();await act("build",{tile:id});break;}
     case "leave":show("leave","Palaa paikallispeliin",'<div class="modal-content"><p>Jos peli on käynnissä, luovutat ja omistuksesi palautuvat pankille. Muut pelaajat voivat jatkaa.</p>'+button("confirm-leave","Poistu huoneesta")+button("lobby","Peruuta","secondary")+'</div>');break;

@@ -36,7 +36,7 @@ Pelivalikon vieressä oleva **3D** kallistaa laudan. Pienellä näytöllä suure
 
 ## Pelipöydän seuraaminen
 
-Laudan yläpuolella **Satamasta kuultua** näyttää uusimman tapahtuman. **Sataman lokikirjasta** näet edelliset heitot, ostot ja maksut. Pelaajakassat pysyvät vierittäessä näytön yläreunassa. Paina pelaajan nimeä nähdäksesi, mitkä kohteet hän omistaa.
+**Satamasta kuultua** näyttää uusimman tapahtuman. Laudan keskellä olevasta **Sataman lokikirjasta** näet edelliset heitot, ostot ja maksut. Noppia painamalla voit heittää omalla vuorollasi. **Sattuma** avaa korttien ohjeen ja **Viluluoto** tontin tiedot. Pienellä näytöllä pelaajakassat pysyvät vierittäessä näytön yläreunassa. Paina pelaajan nimeä nähdäksesi, mitkä kohteet hän omistaa.
 
 Säädä nappuloiden liikkumisnopeutta kohdasta **Pelivalikko → Asetukset**. Oletus on **Reipas**, ja valinta tallentuu tähän selaimeen myös verkkopeliä varten.
 
@@ -57,7 +57,7 @@ Vie hiiri tontin päälle tarkistaaksesi vuokran tai napauta ruutua avataksesi o
 npm test
 ```
 
-`game.js` sisältää selaimen ja palvelimen yhteiset säännöt sekä botit. `app.js`, `style.css` ja `index.html` muodostavat käyttöliittymän. `art.js` piirtää ruutujen ja pelinappuloiden pienoismallit. `server.js` tarjoaa huoneet ja palvelee pelitiedostoja. `test/` sisältää sääntötestit, sadan kokonaisen bottipelin simulaation ja palvelimen integraatiotestin.
+`game.js` sisältää selaimen ja palvelimen yhteiset säännöt sekä botit. `app.js`, `style.css` ja `index.html` muodostavat käyttöliittymän. Kansiossa `shared/` ovat Korttelin ja Harbor & Deedin yhteiset kuvakkeet, lautatyylit ja satamakuva. `art.js` piirtää 3D-näkymän pienoismallit ja pelaajahahmot. `server.js` tarjoaa huoneet ja palvelee pelitiedostoja. `test/` sisältää sääntötestit, sadan kokonaisen bottipelin simulaation ja palvelimen integraatiotestin.
 
-Koodi ja pelin oma kuvitus on julkaistu [MIT-lisenssillä](LICENSE). Barlow Condensed -otsikkofontti käyttää [SIL Open Font License -lisenssiä](fonts/OFL.txt).
+Koodi ja pelin oma kuvitus on julkaistu [MIT-lisenssillä](LICENSE). Mukana toimitettu Barlow Condensed -fontti käyttää [SIL Open Font License -lisenssiä](fonts/OFL.txt).
 

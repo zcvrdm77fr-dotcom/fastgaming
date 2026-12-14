@@ -6,6 +6,40 @@ const byId = id => document.getElementById(id);
 const table = byId('board');
 const dialog = byId('dialog');
 const stage = byId('stage');
+const icon = window.boardIcon;
+for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = icon(el.dataset.icon);
+
+const zoom = byId('zoom');
+zoom.addEventListener('click', () => {
+  const viewport = table.parentElement;
+  const enlarged = viewport.classList.toggle('zoomed');
+  zoom.setAttribute('aria-pressed', String(enlarged));
+  zoom.title = enlarged ? 'Näytä koko lauta' : 'Suurenna lautaa';
+  zoom.setAttribute('aria-label', zoom.title);
+  zoom.innerHTML = icon(enlarged ? 'unzoom' : 'zoom');
+  const focus = viewport.querySelector('.active-tile') ?? byId('dice');
+  const box = viewport.getBoundingClientRect();
+  const tile = focus.getBoundingClientRect();
+  viewport.scrollLeft = enlarged ? tile.left - box.left + (tile.width - box.width) / 2 : 0;
+  viewport.scrollTop = enlarged ? tile.top - box.top + (tile.height - box.height) / 2 : 0;
+});
+byId('dice').addEventListener('animationend', event => {
+  if (event.target === byId('dice').lastElementChild) byId('dice').classList.remove('rolling');
+});
+byId('dice').addEventListener('click', () => byId('roll-action').querySelector('button')?.click());
+
+const fullscreen = byId('fullscreen');
+fullscreen.hidden = !document.fullscreenEnabled;
+fullscreen.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { fullscreen.hidden = true; }
+});
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)));
+});
+
 const pages = location.hostname.endsWith('.github.io');
 const apiBase = pages ? 'https://dlejaaorjeemvbxwgdvr.supabase.co/functions/v1/harbor-rooms'
   : location.pathname.startsWith('/harbor-and-deed/') ? '/harbor-and-deed' : '';
@@ -216,11 +250,12 @@ function roomForm(joining) {
 
   const label = joining ? 'Liity huoneeseen' : 'Luo huone';
   const { form, submit } = formWithSubmit(label, async () => {
-    submit.textContent = 'Yhdistetään…';
+    submitLabel.textContent = 'Yhdistetään…';
     try { await enterRoom(); }
-    finally { submit.textContent = label; }
+    finally { submitLabel.textContent = label; }
   });
 
+  const submitLabel = submit.firstChild;
   async function enterRoom() {
     let target = code;
     let invite = inviteToken;
@@ -251,6 +286,10 @@ function roomForm(joining) {
   }
 
   form.classList.add('room-form');
+  const person = node('span', 'field-icon');
+  person.innerHTML = icon('person');
+  name.row.append(person);
+  name.input.classList.add('name-input');
   form.prepend(name.row);
   if (joining && !code) form.prepend(roomCode.row);
   return form;
@@ -395,7 +434,7 @@ function applyState(state) {
   }
   if (!previous) seenChat = game.chatId;
   if (!previous || previous.revision !== game.revision) {
-    renderBoard();
+    renderBoard(previous);
     renderStage();
     renderPlayers();
     renderOwnDeeds();
@@ -405,6 +444,7 @@ function applyState(state) {
   if (!previous || previous.chatId !== game.chatId) renderFeed(byId('chat'), game.chat, true);
   renderConnection();
   renderTabs();
+  if (!previous) byId('activity-pane').scrollTop = byId('activity-pane').scrollHeight;
 }
 
 function clock() {
@@ -429,6 +469,8 @@ function renderStage() {
   const description = node('p');
   const primary = node('div', 'primary-actions');
   const support = node('div', 'support-actions');
+  const rollAction = byId('roll-action');
+  rollAction.replaceChildren();
   stage.replaceChildren(eyebrow, title, description, primary, support);
 
   if (backend !== 'ready') {
@@ -449,7 +491,7 @@ function renderStage() {
     description.textContent = code ? 'Kutsulinkki on valmiina.'
       : joining ? '' : 'Luo huone 2–8 pelaajalle ja jaa kutsulinkki.';
     primary.append(roomForm(joining));
-    if (!joining) support.append(button('Avoimet huoneet', openRooms, 'text-button'));
+    if (!joining) support.append(button('Avoimet huoneet', openRooms, 'button button-secondary'));
     support.append(button(joining ? 'Luo oma huone' : 'Liity koodilla', () => {
       if (code) clearSeat();
       else {
@@ -457,7 +499,13 @@ function renderStage() {
         renderStage();
         if (manualJoin) byId('room-code').focus();
       }
-    }, 'text-button'));
+    }, 'button button-secondary'));
+    const mark = node('span', 'stage-icon');
+    mark.innerHTML = icon('users');
+    title.before(mark);
+    if (!joining) support.firstChild.insertAdjacentHTML('afterbegin', icon('globe'));
+    support.lastChild.insertAdjacentHTML('afterbegin', icon(joining ? 'plus' : 'key'));
+    primary.querySelector('button').insertAdjacentHTML('afterbegin', icon(joining ? 'key' : 'plus'));
     return;
   }
 
@@ -518,7 +566,9 @@ function renderStage() {
   } else if (game.phase === 'roll') {
     description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : '';
     if (myTurn()) {
-      primary.append(actionButton(turnPlayer.jail !== null ? 'Yritä heittää tuplat' : game.dice ? 'Heitä uudelleen' : 'Heitä noppia', 'roll', { style: 'primary' }));
+      const roll = actionButton(turnPlayer.jail !== null ? 'Yritä heittää tuplat' : game.dice ? 'Heitä uudelleen' : 'Heitä noppia', 'roll', { style: 'primary' });
+      roll.insertAdjacentHTML('afterbegin', icon('dice'));
+      rollAction.append(roll);
       if (turnPlayer.jail !== null) {
         primary.append(actionButton('Maksa 50 €', 'bail'));
         if (current.pardons) primary.append(actionButton('Käytä vara-avain', 'pardon'));
@@ -558,6 +608,15 @@ function renderStage() {
   }
 }
 
+const tokenIcons = ['anchor', 'star', 'sail', 'sun', 'gem', 'tower', 'buoy', 'flag'];
+function playerToken(seat, className) {
+  const piece = node('span', className);
+  piece.innerHTML = icon(tokenIcons[seat]);
+  piece.style.setProperty('--token', tokens[seat].color);
+  piece.setAttribute('aria-hidden', 'true');
+  return piece;
+}
+
 function renderPlayers() {
   const list = byId('players');
   list.replaceChildren();
@@ -567,9 +626,8 @@ function renderPlayers() {
   for (const player of players) {
     const info = tokens[player.seat];
     const row = node('div', `player${game.turn === player.id ? ' is-turn' : ''}${player.bankrupt ? ' is-out' : ''}`);
-    const icon = node('span', 'player-icon', info.icon);
-    icon.style.setProperty('--token', info.color);
-    icon.setAttribute('aria-hidden', 'true');
+    const avatar = playerToken(player.seat, 'player-icon');
+    avatar.title = info.name;
     const infoBlock = node('div');
     const name = node('div', 'player-name');
     const display = node('strong', '', player.name);
@@ -585,41 +643,79 @@ function renderPlayers() {
       const role = details.filter(Boolean).join(' · ');
       if (role) infoBlock.append(node('small', '', role));
     } else {
-      const count = holdings(player.id).length;
+      const deeds = holdings(player.id);
+      const count = deeds.length;
       const portfolioButton = button(`${count} ${count === 1 ? 'omistus' : 'omistusta'}${player.id === session?.playerId ? ' · Sinä' : ''}`, () => portfolio(player.id), 'text-button');
       portfolioButton.setAttribute('aria-label', `Näytä pelaajan ${player.name} omistukset`);
       infoBlock.append(portfolioButton);
+      if (count) {
+        const strips = node('span', 'holdings');
+        strips.setAttribute('aria-hidden', 'true');
+        for (const tile of deeds) {
+          const strip = node('i');
+          strip.style.background = tileColor(tile);
+          strip.title = tile.name;
+          strips.append(strip);
+        }
+        infoBlock.append(strips);
+      }
     }
     const trailing = game.status === 'lobby' && player.bot && me()?.id === game.host
       ? actionButton('Poista', 'removeBot', { details: { target: player.id } })
       : node('span', 'player-cash', game.status === 'lobby' || player.bankrupt ? '' : euro(player.cash));
-    row.append(icon, infoBlock, trailing);
+    row.append(avatar, infoBlock, trailing);
     list.append(row);
   }
 }
 
+// Keep board data, abbreviated labels and prices in board.js. Alternate
+// maps may replace a space in place, so deck icons follow type, not index.
+const palette = {
+  brown: '#e69965', sky: '#57caff', rose: '#ef75bf', orange: '#ff973f',
+  red: '#ff6173', gold: '#ffce53', blue: '#758bff',
+  transport: '#6edbdb', utility: '#bd9fff',
+};
+const tileColor = tile => palette[tile.group ?? tile.type];
+const landmarks = {
+  0: 'roll', 1: 'houses', 3: 'tree', 5: 'bus', 6: 'school', 7: 'home', 8: 'apartments',
+  9: 'jail', 10: 'cafe', 11: 'anchor', 12: 'market', 13: 'market', 14: 'ferry', 15: 'tree',
+  16: 'home', 17: 'sail', 18: 'sun', 19: 'food', 22: 'cafe', 23: 'train', 24: 'manor',
+  25: 'flower', 26: 'hill', 27: 'gojail', 29: 'bolt', 30: 'bridge', 32: 'manor', 34: 'home',
+};
+function tileIcon(tile) {
+  if (tile.type === 'fee') return 'tax';
+  if (tile.id === 21) return activeOptions().map === 'islands' ? 'manor' : 'pizza';
+  return landmarks[tile.id] ?? tile.type;
+}
+const tileStyle = { fee: 'tax', goToJail: 'gojail' };
+const deckTypes = ['post', 'event'];
+
 let tileElements = [];
 
 function buildTiles() {
+  for (const type of deckTypes) {
+    const deck = byId(`${type}-deck`);
+    const space = board.find(tile => tile.type === type);
+    deck.querySelector('strong').textContent = space.short;
+    deck.onclick = () => viewTile(space.id);
+  }
   return board.map(tile => {
-    const element = button('', () => viewTile(tile.id), `tile${tile.id % 9 === 0 ? ' corner' : ''}`);
+    const element = button('', () => viewTile(tile.id), `tile ${tileStyle[tile.type] ?? tile.type}${tile.id % 9 === 0 ? ' corner' : ''}`);
     element.style.gridArea = tilePosition(tile.id).join(' / ');
     element.dataset.type = tile.type;
     element.lang = 'fi';
+    if (tileColor(tile)) element.style.setProperty('--color', tileColor(tile));
     if (tile.group) {
-      element.style.setProperty('--group', groups[tile.group].color);
-      element.append(node('span', 'ribbon'));
+      element.classList.add('hasband');
+      element.append(node('span', 'band'));
     }
-    if (tile.symbol) {
-      const symbol = node('span', 'tile-symbol', tile.symbol);
-      symbol.setAttribute('aria-hidden', 'true');
-      element.append(symbol);
-    }
+    element.insertAdjacentHTML('beforeend', icon(tileIcon(tile)));
+    if (tile.short.split(' ').some(word => word.length >= 10)) element.classList.add('long-label');
     const label = node('span', 'tile-name', tile.short);
     if (tile.name === 'Moomin train') label.lang = 'en';
     element.append(label);
     if (tile.price || tile.amount || tile.type === 'start') {
-      element.append(node('span', 'tile-price', euro(tile.price ?? tile.amount ?? settings.salary)));
+      element.append(node('span', 'price', euro(tile.price ?? tile.amount ?? settings.salary)));
     }
     const marker = node('span', 'ownership');
     marker.hidden = true;
@@ -631,7 +727,7 @@ function buildTiles() {
   });
 }
 
-function renderBoard() {
+function renderBoard(previous) {
   const nextBoard = boardFor(activeOptions().map);
   if (board !== nextBoard || !tileElements.length) {
     for (const tile of tileElements) tile.element.remove();
@@ -646,10 +742,12 @@ function renderBoard() {
     const visitors = playing ? game.players.filter(player => !player.bankrupt && player.position === tile.id) : [];
     const detail = owner ? `, omistaja ${owner.name}${asset.mortgaged ? ', pantattu' : ''}` : '';
     const occupants = visitors.length ? `, pelaajat ${visitors.map(player => player.name).join(', ')}` : '';
-    element.setAttribute('aria-label', `${tile.name}${tile.price ? `, ${euro(tile.price)}` : ''}${detail}${occupants}`);
+    const price = element.querySelector('.price')?.textContent;
+    element.setAttribute('aria-label', `${tile.name}${price ? `, ${price}` : ''}${detail}${occupants}`);
     element.title = tile.name + detail;
     element.classList.toggle('active-tile', visitors.some(player => player.id === game?.turn));
     element.classList.toggle('occupied', visitors.length > 0);
+    pieces.classList.toggle('crowded', visitors.length > 4);
     element.classList.toggle('owner', Boolean(owner));
     marker.hidden = !owner;
     if (owner) {
@@ -657,27 +755,38 @@ function renderBoard() {
       marker.textContent = asset.mortgaged ? 'M' : asset.level === 5 ? 'H' : asset.level || '•';
     }
     pieces.replaceChildren(...visitors.map(player => {
-      const token = tokens[player.seat];
-      const piece = node('span', 'token', token.icon);
+      const piece = playerToken(player.seat, 'token');
       piece.title = player.name;
-      piece.style.setProperty('--token', token.color);
       return piece;
     }));
   });
   const dice = byId('dice');
   const values = game?.dice;
+  // A buy, trade or chat update must not replay the same throw. Doubles can
+  // result in the very same faces and another roll phase.
+  const rolled = previous && values && (
+    !previous.dice || previous.doubles !== game.doubles ||
+    previous.dice.some((face, i) => face !== values[i]) ||
+    (previous.phase === 'roll' && game.phase !== 'roll')
+  );
+  if (rolled) {
+    dice.classList.add('rolling');
+    for (const animation of dice.getAnimations({ subtree: true })) animation.currentTime = 0;
+  }
+  for (const type of deckTypes) byId(`${type}-deck`).classList.toggle('drawn', game?.card?.deck === type);
   dice.setAttribute('aria-label', values ? `Nopat ${values[0]} ja ${values[1]}` : 'Noppia ei ole vielä heitetty');
-  dice.classList.toggle('is-unrolled', !values);
+  dice.disabled = !(myTurn() && game.phase === 'roll');
+  if (!dice.disabled) dice.setAttribute('aria-label', 'Heitä noppia. ' + dice.getAttribute('aria-label'));
   for (const [index, die] of [...dice.children].entries()) {
-    const pips = dicePips[values?.[index] ?? 0];
+    const pips = dicePips[values?.[index] ?? (playing ? 1 : [3, 5][index])];
     die.replaceChildren(...pips.map(position => {
-      const pip = node('span', 'pip');
+      const pip = node('span', 'on');
       pip.style.gridArea = `${Math.floor(position / 3) + 1} / ${position % 3 + 1}`;
       return pip;
     }));
   }
   const status = byId('board-status');
-  const statusText = game?.status === 'playing'
+  const statusText = game?.status === 'playing' && !(myTurn() && game.phase === 'roll')
     ? game.phase === 'auction' ? 'Huutokauppa' : playerFor(game.turn)?.name ?? ''
     : '';
   if (status.textContent !== statusText) status.textContent = statusText;
@@ -716,6 +825,7 @@ function renderTabs() {
   }
   const roomFeed = byId('room-feed');
   roomFeed.hidden = !game;
+  roomFeed.classList.toggle('chat-open', activeTab === 'chat');
   if (activeTab === 'chat' && roomFeed.open && game) seenChat = game.chatId;
   const unread = Math.min(80, (game?.chatId ?? 0) - seenChat);
   for (const id of ['unread', 'feed-unread']) {
@@ -904,6 +1014,7 @@ function renderOwnDeeds() {
   content.replaceChildren(tiles.length
     ? deedList(tiles)
     : node('p', 'owned-empty', game?.status === 'playing' ? 'Ei omistuksia vielä.' : 'Ostamasi kohteet näkyvät tässä.'));
+  if (!tiles.length) content.firstChild.insertAdjacentHTML('afterbegin', icon('houses'));
 }
 
 function deedList(tiles) {
@@ -914,7 +1025,7 @@ function deedList(tiles) {
     const handle = button('', () => viewTile(tile.id));
     const status = asset?.mortgaged ? 'Pantattu' : asset?.level === 5 ? 'Hotelli' : asset?.level ? `${asset.level} ${asset.level === 1 ? 'talo' : 'taloa'}` : tile.price ? euro(tile.price) : '';
     const title = node('span', 'deed-label', tile.name);
-    if (tile.group) title.style.setProperty('--deed-color', groups[tile.group].color);
+    if (tileColor(tile)) title.style.setProperty('--deed-color', tileColor(tile));
     handle.append(title, node('span', 'deed-status', status));
     row.append(handle);
     list.append(row);
@@ -947,7 +1058,7 @@ function viewTile(id) {
   const tile = board[id];
   const content = openDialog(tile.name);
   const band = node('div', 'deed-band');
-  if (tile.group) band.style.setProperty('--group', groups[tile.group].color);
+  if (tileColor(tile)) band.style.setProperty('--group', tileColor(tile));
   content.append(band);
   if (!tile.price) {
     const details = node('p', '', specialDetails[tile.type] ?? `Maksa pankille ${euro(tile.amount)}, kun saavut tähän ruutuun.`);
