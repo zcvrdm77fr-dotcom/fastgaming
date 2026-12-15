@@ -16,7 +16,7 @@ export const decks = {
     { title: 'Upi otti juoksut', text: 'Upi otti juoksut Kultarannasta ja toi sinulle 50 €.', cash: 50, image: 'upi.webp' },
     { title: 'Naantalin lokki sai sataman avaimen', text: 'Sataman lokki vaatii avaimesta lunnaat. Maksa 25 €.', cash: -25, image: 'lokki.webp' },
     { title: 'Muumijuna kääntyi väärästä risteyksestä', text: 'Kuski kysyy sinulta tietä. Saat 30 € reittiavusta.', cash: 30 },
-    { title: 'Ravintolan veromätkyt', text: 'Pelin verottaja huomasi, että ravintolasi {property} kiersi veroja. Maksa 200 €.', cash: -200, properties: [19, 21, 22] },
+    { title: 'Ravintolan veromätkyt', text: 'Pelin kirjanpitäjä unohti yhden nollan. Ravintolasi {property} saa 200 € lisälaskun.', cash: -200, properties: [19, 21, 22] },
     { title: 'Viiden tähden arvostelu', text: 'Ravintolasi {property} sai loistavia arvosteluja. Saat 50 € extraa myynnistä.', cash: 50, properties: [19, 21, 22] },
     { title: 'Yöllinen ryöstö', text: 'Kohteessa {property} kävi varkaita pelin yönä. Menetät 50 €.', cash: -50, properties: [7, 16, 34] },
     { title: 'Mökkivieraiden kiitos', text: 'Kohteesi {property} vieraat jättivät sinulle 60 € kiitokseksi.', cash: 60, properties: [7, 16, 34] },
@@ -31,6 +31,9 @@ export const decks = {
     { title: 'Rompan muuttokeikka', text: 'Sohva ei mahtunut ovesta. Sait sen parvekkeelta sisään ja Rompalta 80 €.', cash: 80 },
     { title: 'Yöllinen taksikyyti', text: 'Heräsit taksissa. Olit jo kotipihassa, kun tilasit sen.', cash: -35 },
     krouvi,
+    { title: 'KKona-taksi', text: 'Tilasit kyydin Krouvilta. Romppa tuli ruohonleikkurilla. Mittari oli päällä jo kotipihassa.', cash: -35, image: 'kkona-taksi' },
+    { title: 'Kultarannan pitopalvelu', text: 'Kävelit kahen kopan kanssa väärään pihaan. Koko hallitus nous seisomaan.', cash: 100, image: 'kkona-juhlat' },
+    { title: 'KORNERI :DD', text: 'Pasi huus veneestä ”jätä mut seuraaval pysäkil”. Sä jätit. Hinaus makso.', cash: -120, image: 'kkona-vene' },
   ],
   post: [
     { title: 'Vanhankaupungin torimyynti', text: 'Saat Naantalin Vanhankaupungin torimyynnistä 100 €.', cash: 100 },
@@ -50,6 +53,9 @@ export const decks = {
     { title: 'Pihaparkki', text: 'Joku maksoi siitä, että sai jättää autonsa sun pihaan festareiden ajaksi.', cash: 45 },
     { title: 'Vielä yks jakso', text: 'Nukahdit puhelin kädessä ja tilasit vahingossa koko kauden.', cash: -25 },
     krouvi,
+    { title: '”Heitä toi pois”', text: 'Juspe luuli sitä kauppakuitiks. Se oli panttikuitti.', cash: 80, image: 'kkona-kuitti' },
+    { title: 'Live jäi päälle', text: '300 ihmistä katto ku nukuit eteisessä. Yks makso siitä, ettet herää.', cash: 60, image: 'kkona-live' },
+    { title: 'Vielä yhen kerkee', text: 'Kävit kioskilla. Laiva lähti. Reppu on nyt Ruotsissa.', cash: -90, image: 'kkona-laiva' },
   ],
 };
 

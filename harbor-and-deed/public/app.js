@@ -1,9 +1,9 @@
 import { startDice } from './dice.js?v=1.7.0';
-import { inviteQR } from './invite.js?v=1.7.0';
-import { cardPhoto } from './art.js?v=1.9.1';
-import { decksFor } from './cards.js?v=1.8.0';
-import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.9.0';
-import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.9.0';
+import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
+import { cardPhoto } from './art.js?v=1.10.0';
+import { decksFor } from './cards.js?v=1.10.0';
+import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.10.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.10.0';
 import { boardFor, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.4.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.4.0';
 
@@ -73,10 +73,9 @@ const formatCurrency = new Intl.NumberFormat('fi-FI', { style: 'currency', curre
 const euro = n => formatCurrency.format(n);
 const seatKey = code => `harbor-http-seat-${code}`;
 const draftKey = code => `harbor-draft-${code || 'new'}`;
-const cache = new Map();
+const cachesByStorage = [new Map(), new Map()];
 const params = new URL(location.href).searchParams;
-let code = params.get('room')?.toUpperCase() ?? '';
-let inviteToken = params.get('invite') ?? '';
+let { code, invite: inviteToken } = readInvite(new URL(location.href));
 if (!roomCodePattern.test(code)) code = '';
 let session = null;
 let game = null;
@@ -89,9 +88,10 @@ let actionPending = false;
 let manualJoin = false;
 let toastTimer;
 let clockOffset = 0;
-let fastBots = load('harbor-fast-bots', true) === true;
+let fastBots = load('harbor-fast-bots') === true;
 
 function load(key, persistent = false) {
+  const cache = cachesByStorage[Number(persistent)];
   try {
     const storage = persistent ? localStorage : sessionStorage;
     return JSON.parse(storage.getItem(key)) ?? cache.get(key);
@@ -100,14 +100,17 @@ function load(key, persistent = false) {
 }
 
 function save(key, value, persistent = false) {
+  const cache = cachesByStorage[Number(persistent)];
   if (value === undefined) cache.delete(key);
   else cache.set(key, value);
   try {
     const storage = persistent ? localStorage : sessionStorage;
     if (value === undefined) storage.removeItem(key);
     else storage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
     // The active tab can still hold a seat when browser storage is disabled.
+    return false;
   }
 }
 
@@ -126,16 +129,26 @@ function button(label, fn, className = 'button button-secondary', disabled = fal
   return element;
 }
 
-function rememberSeat() {
+function rememberSeat(persistent = false) {
   save(seatKey(code), session);
-  save(lastRoomKey, { code, ...session, at: Date.now() }, true);
+  const recent = { code, ...session, at: Date.now() };
+  save(lastRoomKey, recent);
+  if (persistent && !save(lastRoomKey, recent, true)) notice('Selain esti pelipaikan pysyvän tallennuksen.');
 }
 
 function recentRoom() {
-  const entry = load(lastRoomKey, true);
-  if (!entry || !roomCodePattern.test(entry.code) || Date.now()-entry.at > 7*86400000) return null;
-  if (code && entry.code !== code) return null;
-  return entry;
+  let found = null;
+  for (const persistent of [false, true]) {
+    const entry = load(lastRoomKey, persistent);
+    if (!entry) continue;
+    if (!roomCodePattern.test(entry.code) || !Number.isFinite(entry.at) || Date.now()-entry.at > 7*86400000) {
+      save(lastRoomKey, undefined, persistent);
+      if (roomCodePattern.test(entry.code) && load(seatKey(entry.code))?.token === entry.token) save(seatKey(entry.code), undefined);
+      continue;
+    }
+    if (!found && (!code || entry.code === code)) found = entry;
+  }
+  return found;
 }
 
 function returnToRoom(entry) {
@@ -275,18 +288,18 @@ function updateUrl() {
   const url = new URL(location.href);
   url.searchParams.delete('local');
   if (localGame) url.searchParams.set('local', localGame.solo ? 'bots' : '1');
-  if (code) url.searchParams.set('room', code);
-  else url.searchParams.delete('room');
-  if (code && inviteToken) url.searchParams.set('invite', inviteToken);
-  else url.searchParams.delete('invite');
-  history.replaceState(null, '', url.pathname + url.search);
+  setInvite(url, code, inviteToken);
+  history.replaceState(null, '', url.pathname + url.search + url.hash);
 }
 
 function clearSeat(message, keepCode = false) {
   clearTimeout(botTimer);
   streamController?.abort();
   if (code) {
-    if (recentRoom()?.token === session?.token) save(lastRoomKey, undefined, true);
+    for (const persistent of [false,true]) {
+      const entry = load(lastRoomKey, persistent);
+      if (entry && entry.token === session?.token) save(lastRoomKey, undefined, persistent);
+    }
     save(seatKey(code), undefined);
     save(draftKey(code), undefined);
   }
@@ -304,11 +317,16 @@ function clearSeat(message, keepCode = false) {
 }
 
 function roomForm(joining) {
-  const name = field('Pelaajanimi (valinnainen)', 'display-name');
+  const name = field('Nimimerkki (valinnainen)', 'display-name');
   name.input.maxLength = 24;
   name.input.autocomplete = 'nickname';
   name.input.value = load('harbor-name') ?? '';
-  name.input.placeholder = 'Nimimerkkisi';
+  name.input.placeholder = 'Käytä nimimerkkiä, älä koko nimeäsi';
+  const keep = node('input');
+  keep.type = 'checkbox';
+  keep.autocomplete = 'off';
+  const remember = node('label', 'check remember-seat');
+  remember.append(keep, document.createTextNode('Muista verkkopelin pelipaikka tällä laitteella 7 päivää'));
 
   const roomCode = field('Kutsulinkki tai avoimen huoneen koodi', 'room-code');
   roomCode.input.required = true;
@@ -330,9 +348,9 @@ function roomForm(joining) {
     if (joining && !code) {
       const value = roomCode.input.value.trim();
       try {
-        const entered = new URL(value).searchParams;
-        target = entered.get('room')?.toUpperCase() ?? '';
-        invite = entered.get('invite') ?? '';
+        const entered = readInvite(new URL(value));
+        target = entered.code;
+        invite = entered.invite;
       } catch {
         target = value.toUpperCase();
       }
@@ -342,12 +360,13 @@ function roomForm(joining) {
     const token = load(key) ?? randomHex(32);
     save(key, token);
     const path = joining ? `/api/rooms/${target}/join` : '/api/rooms';
-    const data = { name: name.input.value.trim(), token, invite };
+    const data = { name: name.input.value.trim(), invite };
+    if (!pages) data.token = token;
     if (!joining) data.options = { ...defaultOptions, allowBots: false };
     const result = await request(path, { data, token });
     code = result.state.code;
     session = { token, playerId: result.playerId };
-    rememberSeat();
+    rememberSeat(keep.checked);
     save(key, undefined);
     save('harbor-name', name.input.value.trim());
     updateUrl();
@@ -360,16 +379,15 @@ function roomForm(joining) {
   person.innerHTML = icon('person');
   name.row.append(person);
   name.input.classList.add('name-input');
-  form.prepend(name.row);
+  form.prepend(name.row, remember);
   if (joining && !code) form.prepend(roomCode.row);
   return form;
 }
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.9.1');
-  url.searchParams.set('room', code);
-  if (activeOptions().privateRoom && game.inviteKey) url.searchParams.set('invite', game.inviteKey);
+  url.searchParams.set('v', '1.10.0');
+  setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
   link.input.readOnly = true;
@@ -590,7 +608,7 @@ function renderStage() {
       const local = button('Samalla laitteella', localSetup);
       local.insertAdjacentHTML('afterbegin', icon('users'));
       support.append(local);
-      const stored = load(sharedKey, true);
+      const stored = localSave(sharedKey);
       if (stored?.status === 'playing') support.append(button('Jatka paikallispeliä', () => setLocal(stored)));
     }
     primary.querySelector('form button').insertAdjacentHTML('afterbegin', icon(joining ? 'key' : 'plus'));
@@ -651,11 +669,16 @@ function renderStage() {
   }
 
   eyebrow.textContent = (game.solo ? 'BOTTIPELI · ' : localGame ? 'PAIKALLISPELI · ' : '') + `KIERROS ${game.round}`;
-  if (localGame) support.append(button('Tallenna ja poistu', () => clearSeat()));
+  if (localGame) support.append(button('Tallenna ja poistu', () => {
+    const key = game.solo ? soloKey : sharedKey;
+    if (!save(key, game, true)) return notice('Selain esti tallennuksen. Pidä välilehti auki.');
+    save(key, undefined);
+    clearSeat('Peli tallennettu tälle laitteelle.');
+  }));
   if (game.solo) {
     const speed = button(fastBots ? 'Normaali nopeus' : 'Nopeat botit', () => {
       fastBots = !fastBots;
-      save('harbor-fast-bots', fastBots, true);
+      save('harbor-fast-bots', fastBots);
       speed.textContent = fastBots ? 'Normaali nopeus' : 'Nopeat botit';
       queueBot();
     });
@@ -1053,7 +1076,7 @@ function optionSelect(label, id, entries, value) {
 }
 
 const toggles = [
-  ['privateRoom', 'Yksityinen huone', 'Liittyminen vaatii kutsulinkin. Pois päältä huone näkyy avoimissa huoneissa.'],
+  ['privateRoom', 'Yksityinen huone', 'Liittyminen vaatii kutsulinkin. Jos poistat valinnan, huone ja vetäjän nimimerkki näkyvät avoimella listalla.'],
   ['allowBots', 'Salli botit · Beta', 'Lisää botteja aulassa. Yksinkin voi aloittaa, jolloin mukaan tulee botti.'],
   ['doubleRent', 'Tuplavuokra koko väriryhmästä', 'Koko ryhmä tuplaa rakentamattoman kohteen vuokran.'],
   ['vacationCash', 'Muumimailma Stashin rahapotti', 'Verot, sakot ja muut maksut pankille menevät pottiin, jonka ruudulle saapuva pelaaja saa.'],
@@ -1316,6 +1339,73 @@ function renderOffer() {
   if (offer.from === session?.playerId) panel.append(actionButton('Peru tarjous', 'cancelTrade', { details }));
 }
 
+function eraseBrowserData() {
+  const panel = openDialog('Poistetaanko pelin selaintiedot?');
+  panel.append(node('p', '', 'Menetät pelipaikan palautustiedot sekä tämän selaimen tallennetut bottipelit ja paikallispelit. Myös tämän välilehden peli sulkeutuu. Verkkohuone ja muiden pelaajien tiedot säilyvät palvelimella. Sulje ensin muut pelivälilehdet, etteivät ne tallenna peliä uudelleen.'));
+  const controls = node('div', 'dialog-actions');
+  controls.append(button('Peruuta', privacyDialog), button('Poista selaintiedot', () => {
+    streamController?.abort();
+    clearTimeout(botTimer);
+    const fixed = [soloKey, sharedKey, lastRoomKey, 'harbor-name', 'harbor-fast-bots'];
+    const belongs = key => fixed.includes(key) || /^harbor-(http-seat-[A-F0-9]{12}|draft-(new|[A-F0-9]{12}))$/.test(key);
+    let ok = true;
+    for (const persistent of [false,true]) {
+      cachesByStorage[Number(persistent)].clear();
+      try {
+        const storage = persistent ? localStorage : sessionStorage;
+        for (const key of Object.keys(storage).filter(belongs)) storage.removeItem(key);
+      } catch { ok = false; }
+    }
+    fastBots = false;
+    dialog.close();
+    clearSeat(ok ? 'Pelin selaintiedot poistettu.' : 'Selain esti osan poistosta. Tarkista selaimen sivustotiedot.');
+  }, 'button button-danger'));
+  panel.append(controls);
+}
+
+function privacyDialog() {
+  const content = openDialog('Tietosuoja ja tallennukset');
+  const body = node('div', 'privacy-info');
+  const section = (title, text) => body.append(node('h3','',title),node('p','',text));
+  const link = (label, href) => {
+    const a = node('a','',label);
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
+  };
+  body.append(node('p','','Harbor & Deed on maksuton peli. Pelirahaa ei voi ostaa, lunastaa tai vaihtaa palkintoihin. Korttien tapahtumat ovat keksittyjä. Kuvituksessa on tekoälyllä tuotettuja ja muokattuja kuvia. Henkilöiden ja yritysten nimet eivät tarkoita, että tapahtumat olisivat totta tai että ne olisivat pelin yhteistyökumppaneita.'));
+  section('Tämä laite', 'Botti- ja paikallispelien siirrot jäävät selaimeen. Keskeneräinen peli, nimimerkki, nopeusvalinta ja verkkopelin istunto voivat säilyä välilehden ajan. Selain voi palauttaa myös aiemman istunnon. Tallenna ja poistu säilyttää paikallispelin tässä selaimessa, kunnes korvaat tai poistat sen. Jatketun tallennuksen muutokset tallentuvat automaattisesti.');
+  body.append(node('p','','Pelipaikan muistaminen välilehden sulkemisen jälkeen on vapaaehtoista. Paluutieto vanhenee 7 päivässä ja poistetaan seuraavalla käynnillä. Voit perua valinnan alta. Avoimen välilehden istunto säilyy, kunnes suljet välilehden. Kutsulinkki ei korvaa omaa pelipaikan tunnistetta. Pelissä ei ole mainos- tai analytiikkaseurantaa.'));
+  if (load(lastRoomKey, true)) {
+    const forget = button('Lopeta pelipaikan muistaminen', () => {
+      if (!save(lastRoomKey, undefined, true)) {
+        forget.textContent = 'Tarkista selaimen sivustotiedot';
+        return;
+      }
+      forget.textContent = 'Pelipaikkaa ei enää muisteta tällä laitteella';
+      forget.disabled = true;
+      if (!game && !session) renderStage();
+    });
+    body.append(forget);
+  }
+  if (!actionPending && !(session && !game)) body.append(button('Poista tämän pelin selaintiedot…', eraseBrowserData));
+  section('Verkkopeli ja chat', 'Nimimerkki on vapaaehtoinen. Käytä keksittyä nimeä äläkä jaa henkilötietoja chatissa. Muut huoneen pelaajat näkevät nimimerkin, läsnäolon, viestit ja pelitapahtumat. Avoimen huoneen vetäjän nimi näkyy myös huonelistalla. Yksityiseen aulaan pääsee kutsulinkillä, joten jaa se vain pelikavereille.');
+  body.append(node('p','','Verkkopeli edellyttää pelitilan, huone- ja pelaajatunnisteiden sekä yhteyden käsittelyä. Pelipaikan tunnisteesta ja huoneen luojan IP-osoitteesta tallennetaan huonetietoihin tiivisteet. Niillä tunnistetaan pelipaikka ja rajoitetaan huoneiden massaluontia. Huoneessa säilytetään enintään 80 viimeisintä viestiä ja 80 pelitapahtumaa.'));
+  section('Säilytys', 'Viimeisestä tallennetusta pelaajatoiminnosta laskien aula vanhenee vuorokaudessa, käynnissä oleva peli 7 vuorokaudessa ja päättynyt peli 3 vuorokaudessa. Vanhentuneeseen huoneeseen ei pääse. Vanhentuneet huonetiedot siivotaan tietokannasta seuraavan huoneen luonnin yhteydessä. Palveluntarjoajien lokeilla ja varmuuskopioilla on omat säilytysaikansa.');
+  section('Käsittelyn perusteet', 'Pelitiedot käsitellään pelaajan pyytämän pelipalvelun toteuttamiseksi. Väärinkäytösten torjunta ja toiminnan suojaaminen perustuvat ylläpitäjän oikeutettuun etuun. Valinnaisen pelipaikan muistamisen peruste on suostumus.');
+  section('Sivusto ja palvelimet', 'GitHub Pages toimittaa sivun ja kirjaa kävijän IP-osoitteen turvallisuussyistä. Verkkopelin huonepalvelu on Supabasessa. Pelitietokannan alue on Tukholma. Palveluntarjoajat voivat käsitellä teknisiä tietoja myös Euroopan talousalueen ulkopuolella. Tietoja siirroista, suojatoimista ja vakiosopimuslausekkeista löydät palveluntarjoajilta.');
+  const suppliers = node('p');
+  suppliers.append(link('GitHubin tietosuoja','https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement'),' · ', link('Supabasen tiedonsiirrot','https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq'));
+  body.append(suppliers);
+  section('Oikeutesi ja yhteydenotto', 'Voit pyytää pääsyä tietoihisi sekä tietojen oikaisua, poistoa, rajoittamista tai siirtoa soveltuvin osin. Voit vastustaa oikeutettuun etuun perustuvaa käsittelyä ja perua suostumuksen ilman vaikutusta aiempaan käsittelyyn.');
+  const contact = node('p');
+  contact.append('Pelin julkaisija GitHubissa on ',link('zcvrdm77fr-dotcom','https://github.com/zcvrdm77fr-dotcom'),'. Pyydä tarvittaessa ',link('pelin ylläpitäjältä','https://github.com/zcvrdm77fr-dotcom/fastgaming/issues'),' yksityistä yhteydenottotapaa. Älä julkaise henkilötietoja, kutsulinkkejä tai viestien sisältöä julkisesti. Voit tehdä valituksen ',link('tietosuojavaltuutetulle','https://www.tietosuoja.fi/tietoa-meista/asiointi/'),'.');
+  body.append(contact,node('p','local-note','Päivitetty 15.12.2026'));
+  content.append(body);
+}
+byId('privacy-button').addEventListener('click', privacyDialog);
+
 byId('directory-button').addEventListener('click', () => {
   const content = openDialog('Laudan ruudut');
   content.append(node('p', '', 'Ruudut ovat järjestyksessä vasemman yläkulman LÄHTÖ-ruudusta myötäpäivään.'), deedList(board));
@@ -1384,7 +1474,7 @@ function localSetup() {
     table.scrollIntoView({block:'center'});
   });
   form.prepend(count.row, fields);
-  if (load(sharedKey,true)?.status === 'playing') {
+  if (localSave(sharedKey)?.status === 'playing') {
     form.prepend(node('p', '', 'Uusi peli korvaa tämän laitteen aiemman paikallispelin.'));
   }
   content.append(form);
@@ -1395,8 +1485,12 @@ function startSolo(state) {
   table.scrollIntoView({ block: 'center' });
 }
 
+function localSave(key) {
+  return load(key) ?? load(key, true);
+}
+
 function savedSolo() {
-  const saved = load(soloKey, true);
+  const saved = localSave(soloKey);
   return saved?.solo && !soloDone(saved) ? saved : null;
 }
 
@@ -1456,7 +1550,13 @@ function setLocal(state) {
   code = inviteToken = '';
   session = {playerId: state.solo ? state.host : (state.auction?.bidder ?? state.turn ?? state.winner)};
   online = state.players.map(p => p.id);
-  save(state.solo ? soloKey : sharedKey, state, true);
+  const key = state.solo ? soloKey : sharedKey;
+  // A new game is temporary until the player explicitly saves it. Resumed
+  // persistent saves keep updating, including during automatic bot turns.
+  const stored = load(key, true);
+  if (stored?.host === state.host) {
+    if (!save(key, state, true)) save(key, state);
+  } else save(key, state);
   if (entering) updateUrl();
   applyState(state);
   queueBot();
@@ -1481,7 +1581,11 @@ function picture(card) {
   if (photo) {
     const image = node('div', 'card-meme still');
     image.setAttribute('role', 'img');
-    image.setAttribute('aria-label', photo.alt);
+    image.setAttribute('aria-label', photo.alt + (photo.edited ? ' Tekoälyllä muokattu kuva.' : ''));
+    if (photo.edited) {
+      image.classList.add('kkona-photo');
+      image.append(node('span', 'ai-note', 'Tekoälymuokkaus'));
+    }
     image.style.backgroundImage = 'url("' + photo.src + '")';
     image.style.backgroundSize = photo.size;
     image.style.backgroundPosition = photo.position;
@@ -1555,16 +1659,20 @@ function showDeck(type) {
   const decks = decksFor(activeOptions().map);
   const list = node('div','meme-list');
   const cards = type ? decks[type] : [...decks.event,...decks.post];
-  for (const card of cards) {
+  // Keep the new cards together in the preview only. Never sort the live deck.
+  const priority = card => card.image?.startsWith('kkona-') ? 0 : 1;
+  for (const card of [...cards].sort((a,b) => priority(a) - priority(b))) {
     // The preview has no owner. Only a drawn card names the player's property.
     const preview = card.properties ? { ...card, text: card.text.replace(' {property}', '') } : card;
     list.append(drawCard(preview));
   }
-  content.append(node('p','', type ? specialDetails[type] : 'Näitä kortteja voi osua kohdalle Yllätys- ja Posti-ruuduissa.'),list);
+  content.append(node('p','', 'Korttien tapahtumat ovat keksittyjä. Kuvituksessa on käytetty tekoälyä.'),list);
 }
 
-if (code) session = load(seatKey(code)) ?? null;
-const restored = !code && params.has('local') && load(params.get('local') === 'bots' ? soloKey : sharedKey, true);
+if (params.has('room') || params.has('invite')) updateUrl();
+const returning = recentRoom();
+if (code) session = load(seatKey(code)) ?? (returning ? {token: returning.token, playerId: returning.playerId} : null);
+const restored = !code && params.has('local') && localSave(params.get('local') === 'bots' ? soloKey : sharedKey);
 if (restored) setLocal(restored);
 else {
   renderEverything();

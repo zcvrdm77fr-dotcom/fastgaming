@@ -10,8 +10,8 @@
   <link rel="icon" href="./favicon.ico">
   <link rel="stylesheet" href="./shared/table.css?v=1">
   <script src="./shared/icons.js?v=1"></script>
-  <link rel="stylesheet" href="./style.css?v=1.9.1">
-  <script type="module" src="./app.js?v=1.9.1"></script>
+  <link rel="stylesheet" href="./style.css?v=1.10.0">
+  <script type="module" src="./app.js?v=1.10.0"></script>
 </head>
 <body>
   <main class="shell">
@@ -50,7 +50,7 @@
                 </div>
                 <form id="chat-form" class="chat-form" hidden>
                   <label class="sr-only" for="chat-message">Viesti</label>
-                  <input id="chat-message" maxlength="280" placeholder="Kirjoita viesti…" autocomplete="off" required>
+                  <input id="chat-message" maxlength="280" placeholder="Älä jaa henkilötietoja…" autocomplete="off" required>
                   <button class="button button-primary send-button" type="submit" aria-label="Lähetä viesti"><span data-icon="send"></span></button>
                 </form>
               </div>
@@ -84,6 +84,10 @@
           <div class="panel-heading"><h2 id="owned-title"><span data-icon="houses"></span>Omat kohteet</h2><span class="counter" id="owned-count">0</span></div>
           <div id="owned-deeds" class="owned-deeds"></div>
         </section>
+        <footer class="privacy-bar">
+          <span>Keksityt tapahtumat · Pelirahaa · Tekoälykuvitusta</span>
+          <button type="button" class="text-button" id="privacy-button">Tietosuoja ja tallennukset</button>
+        </footer>
       </aside>
     </div>
   </main>

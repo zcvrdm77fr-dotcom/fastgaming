@@ -1,6 +1,6 @@
 import { board, boardFor, groups, groupTiles, jailIndex, settings } from './board.js?v=1.4.0';
 import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.4.0';
-import { decksFor } from './cards.js?v=1.8.0';
+import { decksFor } from './cards.js?v=1.10.0';
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -79,7 +79,7 @@ export function makeRoom(code, player, now, options = defaultOptions, inviteKey 
     deadline: null, purchase: null, auction: null, debt: null, offer: null, card: null,
     assets: {}, log: [], logId: 0, chat: [], chatId: 0, revision: 0, sequence: 0,
     winner: null, updatedAt: now,
-    decks: dealDecks(options.map), deckEdition: 2,
+    decks: dealDecks(options.map), deckEdition: 3,
   };
 }
 
@@ -237,15 +237,15 @@ function resolveKrouvi(game, player) {
 }
 
 function updateDecks(game) {
-  if (game.deckEdition === 2) return;
-  // Preserve the relative order of all old cards in saved 1.7 rooms.
+  if (game.deckEdition >= 3) return;
+  // Preserve the relative order of all old cards in older rooms.
   for (const [key, cards] of Object.entries(decksFor(roomOptions(game).map))) {
     const order = game.decks[key];
     for (let id = 0; id < cards.length; id++) {
       if (!order.includes(id)) order.splice(randomBelow(order.length+1), 0, id);
     }
   }
-  game.deckEdition = 2;
+  game.deckEdition = 3;
 }
 
 function drawCard(game, player, key, depth) {

@@ -1,4 +1,4 @@
-import { applyAction, joinRoom, makePlayer, makeRoom, playBotDecision } from './game.js?v=1.9.0';
+import { applyAction, joinRoom, makePlayer, makeRoom, playBotDecision } from './game.js?v=1.10.0';
 import { board, groups, groupTiles } from './board.js?v=1.4.0';
 import { defaultOptions } from './options.js?v=1.4.0';
 

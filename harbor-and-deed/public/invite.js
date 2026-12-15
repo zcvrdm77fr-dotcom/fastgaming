@@ -87,3 +87,21 @@ export function inviteQR(url) {
   }));
   return canvas;
 }
+
+// New invites keep the room and key in the URL fragment. Accept previously
+// shared query links as well, but never mix a new room with a legacy secret.
+export function readInvite(url) {
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  const parts = fragment.has('room') ? fragment : url.searchParams;
+  return { code: (parts.get('room') ?? '').toUpperCase(), invite: parts.get('invite') ?? '' };
+}
+
+export function setInvite(url, code, invite) {
+  url.searchParams.delete('room');
+  url.searchParams.delete('invite');
+  const hash = new URLSearchParams();
+  if (code) hash.set('room', code);
+  if (code && invite) hash.set('invite', invite);
+  url.hash = hash.toString();
+  return url;
+}
