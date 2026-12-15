@@ -10,8 +10,8 @@
   <link rel="icon" href="./favicon.ico">
   <link rel="stylesheet" href="./shared/table.css?v=1">
   <script src="./shared/icons.js?v=1"></script>
-  <link rel="stylesheet" href="./style.css?v=1.10.0">
-  <script type="module" src="./app.js?v=1.10.0"></script>
+  <link rel="stylesheet" href="./style.css?v=1.11.0">
+  <script type="module" src="./app.js?v=1.11.0"></script>
 </head>
 <body>
   <main class="shell">
@@ -24,6 +24,7 @@
               <img src="./naantali.webp" srcset="./naantali.webp 1556w, ./naantali-2010.webp 3094w, ./naantali-8k.webp 7680w"
                    sizes="(max-width: 975px) 78vw, (min-width: 3200px) 50vw, 44vw" width="1556" height="1011" fetchpriority="high" alt="">
             </div>
+            <div class="turn-space">
             <section id="turn-card" aria-label="Nostettu kortti" aria-live="polite" aria-atomic="true" hidden></section>
             <div class="board-turn">
               <div class="roll-area">
@@ -34,6 +35,7 @@
                 <p id="board-status" class="board-status" aria-live="polite" hidden></p>
                 <div id="roll-action"></div>
               </div>
+            </div>
             </div>
             <details class="harbor-panel" id="room-feed" open hidden>
               <summary class="feed-summary"><span data-icon="history"></span>Tapahtumat ja chat <span class="unread" id="feed-unread" hidden></span><span data-icon="chevron"></span></summary>

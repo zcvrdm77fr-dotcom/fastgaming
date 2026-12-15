@@ -1,7 +1,7 @@
 export const cashChoices = [500, 1000, 1500, 2000, 2500, 3000];
 
 export const maps = {
-  classic: { name: 'Classic', description: 'Naantalin alkuperäinen lauta.' },
+  classic: { name: 'Perinteinen', description: 'Naantalin 40 ruudun pelilauta.' },
   islands: { name: 'Saaristokierros', description: 'Uusia pysähdyksiä ja yllätyksiä Naantalin saaristossa.' },
 };
 

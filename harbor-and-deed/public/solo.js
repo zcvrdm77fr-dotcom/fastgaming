@@ -1,6 +1,6 @@
-import { applyAction, joinRoom, makePlayer, makeRoom, playBotDecision } from './game.js?v=1.10.0';
-import { board, groups, groupTiles } from './board.js?v=1.4.0';
-import { defaultOptions } from './options.js?v=1.4.0';
+import { applyAction, joinRoom, makePlayer, makeRoom, playBotDecision } from './game.js?v=1.11.0';
+import { board, groups, groupTiles } from './board.js?v=1.11.0';
+import { defaultOptions } from './options.js?v=1.11.0';
 
 const names = ['fasti', 'Hilla', 'Eetu', 'Nelli', 'Arttu'];
 export const maxBots = names.length;
@@ -30,7 +30,8 @@ export function nextBot(game) {
 }
 
 function siblingsOwned(game, tile, owner) {
-  return groupTiles[tile.group]?.filter(other => other.id !== tile.id && game.assets[other.id]?.owner === owner).length ?? 0;
+  const family = tile.type === 'wellness' ? board.filter(t => t.type === tile.type) : groupTiles[tile.group];
+  return family?.filter(other => other.id !== tile.id && game.assets[other.id]?.owner === owner).length ?? 0;
 }
 
 export function replyToTrade(game, now = Date.now()) {

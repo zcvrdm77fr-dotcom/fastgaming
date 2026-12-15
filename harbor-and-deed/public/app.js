@@ -2,10 +2,10 @@ import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
 import { cardPhoto } from './art.js?v=1.10.0';
 import { decksFor } from './cards.js?v=1.10.0';
-import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.10.0';
-import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.10.0';
-import { boardFor, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.4.0';
-import { cashChoices, defaultOptions, maps } from './options.js?v=1.4.0';
+import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.11.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.11.0';
+import { boardFor, groups, groupTiles, settings, tilePosition, tokens, route, wellnessRent } from './board.js?v=1.11.0';
+import { cashChoices, defaultOptions, maps } from './options.js?v=1.11.0';
 
 
 const byId = id => document.getElementById(id);
@@ -269,8 +269,8 @@ async function act(type, details = {}, onSuccess) {
   actionPending = true;
   try {
     const result = await request(`/api/rooms/${code}/action`, { data: { ...details, type, revision: game.revision } });
-    applyState(result.state);
     if (type === 'leave') return clearSeat('Poistuit huoneesta.');
+    applyState(result.state);
     onSuccess?.();
   } catch (error) {
     notice(error.message);
@@ -386,7 +386,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.10.0');
+  url.searchParams.set('v', '1.11.0');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -565,6 +565,8 @@ function renderStage() {
   const support = node('div', 'support-actions');
   const rollAction = byId('roll-action');
   rollAction.replaceChildren();
+  table.dataset.decision = game?.status === 'playing' && !table.classList.contains('tossing') ? game.phase : '';
+  rollAction.className = '';
   showLandedCard(game?.status === 'playing' && !table.classList.contains('tossing') ? game.card : null);
   if (!game || game.status === 'lobby') rollAction.append(button('Kokeile noppia', previewDice, 'trial-roll'));
   stage.replaceChildren(eyebrow, title, description, primary, support);
@@ -636,10 +638,10 @@ function renderStage() {
       content.append(qr, node('p', 'qr-info', 'Skannaa koodi puhelimella ja valitse Liity huoneeseen.'));
     }));
     primary.append(link.row, tools);
-    if (hosting) primary.append(actionButton('Aloita peli', 'start', {
-      style: 'primary', disabled: game.players.length < 2 && !activeOptions().allowBots,
-    }));
     if (hosting) {
+      rollAction.replaceChildren(actionButton('Aloita peli', 'start', {
+        style: 'primary', disabled: game.players.length < 2 && !activeOptions().allowBots,
+      }));
       support.append(button('Huoneasetukset', optionsDialog));
       if (activeOptions().allowBots && game.players.length < activeOptions().maxPlayers) {
         support.append(actionButton('Lisää botti', 'addBot'));
@@ -707,23 +709,8 @@ function renderStage() {
       );
     } else description.textContent = turnPlayer.name + ' miettii, antaako 20 €.';
   } else if (game.phase === 'auction') {
-    const auction = game.auction;
     title.textContent = 'Huutokauppa';
-    const next = playerFor(auction.bidder);
-    description.textContent = `${board[auction.tile].name} · ${auction.bid ? `Korkein tarjous ${euro(auction.bid)}` : 'Lähtötarjous 10 €'}`;
-    description.append(document.createElement('br'), document.createTextNode(next?.id === current?.id ? 'Nyt on sinun tarjousvuorosi.' : `Vuorossa ${next?.name}.`));
-    if (auction.bidder === current?.id) {
-      const bid = field('Tarjouksesi', 'bid-amount', 'number');
-      bid.input.min = auction.bid + 10;
-      bid.input.max = current.cash;
-      bid.input.step = '1';
-      bid.input.required = true;
-      bid.input.value = auction.bid + 10;
-      const controls = formWithSubmit('Tarjoa', () => act('bid', { amount: bid.input.valueAsNumber }));
-      controls.form.prepend(bid.row);
-      controls.submit.disabled = current.cash < auction.bid + 10;
-      primary.append(controls.form, actionButton('Ohita', 'passBid'));
-    }
+    showAuction(rollAction, current, timer);
   } else if (game.phase === 'roll') {
     description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : '';
     if (myTurn()) {
@@ -731,26 +718,32 @@ function renderStage() {
       roll.insertAdjacentHTML('afterbegin', icon('dice'));
       rollAction.append(roll);
       if (turnPlayer.jail !== null) {
-        primary.append(actionButton('Maksa 50 €', 'bail'));
-        if (current.pardons) primary.append(actionButton('Käytä vara-avain', 'pardon'));
+        rollAction.className = 'jail-actions';
+        rollAction.append(actionButton('Maksa 50 €', 'bail', { disabled: current.cash < 50 }));
+        if (current.pardons) rollAction.append(actionButton('Käytä vara-avain', 'pardon'));
       }
     }
   } else if (game.phase === 'purchase') {
     const tile = board[game.purchase];
-    description.textContent = `${tile.name} on myynnissä.`;
-    if (myTurn()) primary.append(
-      actionButton(`Osta · ${euro(tile.price)}`, 'buy', { style: 'primary', disabled: current.cash < tile.price }),
-      actionButton(activeOptions().auctions ? 'Huutokauppaan' : 'Ohita', 'auction'),
-    );
+    rollAction.className = 'buy-actions';
+    rollAction.append(deedPreview(tile));
+    if (myTurn()) {
+      const choices = node('div', 'buy-row');
+      choices.append(
+        actionButton(activeOptions().auctions ? 'Huutokauppa' : 'Ohita', 'auction'),
+        actionButton('Osta · ' + euro(tile.price), 'buy', { style: 'primary', disabled: current.cash < tile.price })
+      );
+      rollAction.append(choices);
+    }
   } else if (game.phase === 'debt') {
     description.textContent = `${turnPlayer.name} on velkaa ${euro(game.debt.amount)} (${game.debt.reason}).`;
     if (myTurn()) {
       description.append(document.createElement('br'), document.createTextNode('Hanki rahaa myymällä rakennuksia, panttaamalla tontti tai käymällä kauppaa.'));
-      primary.append(button('Hakeudu konkurssiin', confirmBankruptcy, 'button button-danger'));
+      rollAction.append(button('Omat kohteet', () => portfolio(current.id)), button('Konkurssi', confirmBankruptcy, 'button button-danger'));
     }
   } else {
     if (!myTurn()) description.textContent = game.solo ? game.log.at(-1)?.text : 'Odotetaan vuoron päättymistä.';
-    if (myTurn()) primary.append(actionButton('Päätä vuoro', 'end', { style: 'primary' }));
+    if (myTurn()) rollAction.append(actionButton('Päätä vuoro', 'end', { style: 'primary' }));
   }
 }
 
@@ -826,7 +819,7 @@ function renderPlayers() {
 const palette = {
   brown: '#e69965', sky: '#57caff', rose: '#ef75bf', orange: '#ff973f',
   red: '#ff6173', gold: '#ffce53', blue: '#758bff',
-  transport: '#6edbdb', utility: '#bd9fff',
+  wellness: '#69e4ac', transport: '#6edbdb', utility: '#bd9fff',
 };
 const tileColor = tile => palette[tile.group ?? tile.type];
 const landmarks = {
@@ -843,6 +836,83 @@ function tileIcon(tile) {
 const tileStyle = { fee: 'tax', goToJail: 'gojail' };
 const deckTypes = ['post', 'event'];
 
+const wellnessRule = 'Naantalin kylpylä, Target Gym ja Olefit muodostavat kolmikon. Kun omistat kaikki kolme, saat 250 € jokaisesta vastustajan käynnistä missä tahansa niistä. Pantattu kohde ei kerää vuokraa.';
+const shortLabels = {
+  4:'Satama-\nmaksu', 5:'Föli 6 & 7', 6:'Naantalin\nlukio', 7:'Jusan talo', 13:'Ukko Pekka',
+  14:'s/s\nUkkopekka', 16:'Pasin talo', 18:'Muumi-\nmaailma', 19:'Trappi',
+  21:'Pizzeria\n450', 25:'Kultarannan\npuutarha', 27:'Mene\nvankilaan', 29:'Naantalin\nEnergia',
+  30:'Luonnonmaan\nsilta', 32:'Presidentin\nkesäasunto', 34:'Rompan talo', 38:'Naantalin\nkylpylä',
+};
+const places = {
+  1:'ruona', 3:'karvetti', 6:'lukio', 13:'ukko-pekka', 14:'ukkopekka', 15:'soininen',
+  17:'luonnonmaa', 18:'muumimaailma', 19:'trappi', 21:'pizzeria', 22:'nakepi', 23:'muumijuna',
+  24:'kultaranta', 25:'puutarha', 26:'porhonkallio', 30:'silta', 32:'kesaasunto', 34:'romppa',
+  36:'target',37:'olefit',38:'kylpyla',
+};
+function placeNames(tile) {
+  if (tile.name === 'Naantalin Kaivohuone') return [];
+  if (tile.id === 30) return ['silta','vanha-silta'];
+  return places[tile.id] ? [places[tile.id]] : [];
+}
+const photoURL = name => './kohteet/' + name + '.webp';
+function placeImage(tile, className, name = placeNames(tile)[0]) {
+  if (!name) return null;
+  const img = node('img', className);
+  img.decoding = 'async';
+  img.alt = className === 'place-large' ? tile.name + ' · pelin kuvitus' : '';
+  img.src = className === 'place-large' ? photoURL(name) : photoURL(name + '-pieni');
+  img.draggable = false;
+  return img;
+}
+
+function deedPreview(tile) {
+  const view = button('', () => viewTile(tile.id), 'deed-preview');
+  const img = placeImage(tile, 'place-thumb');
+  if (img) view.append(img);
+  else view.insertAdjacentHTML('beforeend', icon(tileIcon(tile)));
+  view.style.setProperty('--swatch',tileColor(tile));
+  view.append(node('strong','',tile.name));
+  view.insertAdjacentHTML('beforeend',icon('chevron'));
+  view.setAttribute('aria-label', 'Näytä kohteen tiedot · ' + tile.name);
+  return view;
+}
+
+function showAuction(container, current, timer) {
+  const auction = game.auction;
+  const next = playerFor(auction.bidder);
+  const leader = playerFor(auction.leader);
+  const bidding = next?.id === current?.id;
+  container.className = 'auction-sheet';
+  const head = node('div','auction-head');
+  head.append(node('strong','','Huutokauppa'),timer);
+  const amount = node('div','auction-price');
+  amount.append(node('strong','',euro(auction.bid)),node('span','',leader ? 'Johdossa ' + leader.name : 'Ei tarjouksia'));
+  container.append(head, deedPreview(board[auction.tile]), amount,
+    node('p','bidder',bidding ? (localGame && !game.solo ? next.name + ', tee tarjous' : 'Sinun tarjousvuorosi') : 'Tarjousvuorossa ' + next.name));
+  if (!bidding) return;
+  const quick = node('div','quick-bids');
+  for (const increment of [10, 50, 100]) {
+    const value = auction.bid + increment;
+    const choice = actionButton(euro(value), 'bid', { details: { amount: value }, disabled: value > current.cash });
+    choice.append(node('small','','+' + euro(increment)));
+    quick.append(choice);
+  }
+  const bid = node('input');
+  bid.type = 'number';
+  bid.id = 'bid-amount';
+  bid.required = true;
+  bid.inputMode = 'numeric';
+  bid.min = auction.bid + 10;
+  bid.max = current.cash;
+  bid.value = bid.min;
+  bid.setAttribute('aria-label', 'Oma tarjous euroina');
+  const controls = formWithSubmit('Tarjoa', () => act('bid', { amount: bid.valueAsNumber }));
+  controls.form.prepend(bid);
+  controls.submit.disabled = bid.disabled = current.cash < auction.bid + 10;
+  controls.form.append(actionButton('Ohita', 'passBid'));
+  container.append(quick, controls.form);
+}
+
 let tileElements = [];
 
 function buildTiles() {
@@ -852,22 +922,23 @@ function buildTiles() {
     deck.querySelector('strong').textContent = space.short;
     deck.onclick = () => showDeck(type);
   }
-  return board.map(tile => {
-    const element = button('', () => viewTile(tile.id), `tile ${tileStyle[tile.type] ?? tile.type}${tile.id % 9 === 0 ? ' corner' : ''}`);
+  const tiles = [];
+  for (const [step, id] of route.entries()) {
+    const tile = board[id];
+    const element = button('', () => viewTile(tile.id), `tile ${tileStyle[tile.type] ?? tile.type}${step % 10 === 0 ? ' corner' : ''}`);
     element.style.gridArea = tilePosition(tile.id).join(' / ');
     element.dataset.type = tile.type;
-    element.dataset.edge = ['north','east','south','west'][Math.floor(tile.id / 9)];
+    element.dataset.edge = ['north','east','south','west'][Math.floor(step / 10)];
     element.dataset.landmark = tileIcon(tile);
     element.lang = 'fi';
     if (tileColor(tile)) element.style.setProperty('--color', tileColor(tile));
-    if (tile.group) {
-      element.classList.add('hasband');
-      element.append(node('span', 'band'));
-    }
-    element.insertAdjacentHTML('beforeend', icon(tileIcon(tile)));
-    if (tile.short.split(' ').some(word => word.length >= 10)) element.classList.add('long-label');
-    const label = node('span', 'tile-name', tile.short);
-    if (tile.name === 'Moomin train') label.lang = 'en';
+    const picture = placeImage(tile, 'tile-photo');
+    if (picture) {
+      element.classList.add('photographic');
+      element.append(picture);
+    } else element.insertAdjacentHTML('beforeend', icon(tileIcon(tile)));
+    const label = node('span', 'tile-name', shortLabels[id] && tile.name !== 'Naantalin Kaivohuone' ? shortLabels[id] : tile.short);
+    if (label.textContent.includes('\n')) label.classList.add('multiline');
     element.append(label);
     if (tile.price || tile.amount || tile.type === 'start') {
       element.append(node('span', 'price', euro(tile.price ?? tile.amount ?? settings.salary)));
@@ -878,9 +949,25 @@ function buildTiles() {
     pieces.setAttribute('aria-hidden', 'true');
     element.append(marker, pieces);
     table.append(element);
-    return { element, pieces, marker };
-  });
+    tiles[id] = { element, pieces, marker, label };
+  }
+  return tiles;
 }
+
+// Fit the actual typeface used by this device. Measure with the full-sized
+// label first so resizing and zooming never accumulate rounding errors.
+function fitLabels() {
+  const tiles = tileElements;
+  for (const {label} of tiles) label.style.removeProperty('font-size');
+  const metrics = tiles.map(({element,label}) => {
+    const height = label.getBoundingClientRect().height;
+    const available = element.getBoundingClientRect().height * .89;
+    return height > available ? parseFloat(getComputedStyle(label).fontSize) * available / height : 0;
+  });
+  tiles.forEach(({label},i) => { if (metrics[i]) label.style.fontSize = metrics[i] + 'px'; });
+}
+new ResizeObserver(fitLabels).observe(table);
+document.fonts.ready.then(fitLabels);
 
 function renderBoard(previous) {
   const nextBoard = boardFor(activeOptions().map);
@@ -888,6 +975,7 @@ function renderBoard(previous) {
     for (const tile of tileElements) tile.element.remove();
     board = nextBoard;
     tileElements = buildTiles();
+    fitLabels();
   }
   const playing = game?.status === 'playing' || game?.status === 'finished';
   board.forEach(tile => {
@@ -930,13 +1018,13 @@ function renderBoard(previous) {
   const label = values ? 'Nopat ' + values.join(' ja ') : '';
   dice.setAttribute('aria-label', demo ? 'Kokeile noppia' : dice.disabled ? label || 'Nopat' : 'Heitä noppia. ' + label);
   const status = byId('board-status');
-  const statusText = game?.status === 'playing' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi'].includes(game.phase))
-    ? game.phase === 'auction' ? 'Huutokauppa' : playerFor(game.turn)?.name ?? ''
+  const statusText = game?.status === 'playing' && game.phase !== 'auction' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi','purchase','end','debt'].includes(game.phase))
+    ? playerFor(game.turn)?.name ?? ''
     : '';
   const activePlayer = playerFor(game?.turn);
-  const labelText = statusText && game.phase !== 'auction' ? statusText + ' on vuorossa' : statusText;
+  const labelText = statusText ? statusText + ' on vuorossa' : '';
   status.replaceChildren();
-  if (labelText && activePlayer && game.phase !== 'auction') status.append(playerToken(activePlayer.seat, 'token'));
+  if (labelText && activePlayer) status.append(playerToken(activePlayer.seat, 'token'));
   if (labelText) status.append(node('span', '', labelText));
   status.hidden = !statusText;
 }
@@ -1079,7 +1167,7 @@ const toggles = [
   ['privateRoom', 'Yksityinen huone', 'Liittyminen vaatii kutsulinkin. Jos poistat valinnan, huone ja vetäjän nimimerkki näkyvät avoimella listalla.'],
   ['allowBots', 'Salli botit · Beta', 'Lisää botteja aulassa. Yksinkin voi aloittaa, jolloin mukaan tulee botti.'],
   ['doubleRent', 'Tuplavuokra koko väriryhmästä', 'Koko ryhmä tuplaa rakentamattoman kohteen vuokran.'],
-  ['vacationCash', 'Muumimailma Stashin rahapotti', 'Verot, sakot ja muut maksut pankille menevät pottiin, jonka ruudulle saapuva pelaaja saa.'],
+  ['vacationCash', 'Muumimaailman potti', 'Verot, sakot ja muut maksut pankille menevät pottiin, jonka ruudulle saapuva pelaaja saa.'],
   ['auctions', 'Huutokauppa', 'Ostamatta jätetty kohde huutokaupataan.'],
   ['noJailRent', 'Vuokrat tauolla vankilassa', 'Vankilassa oleva omistaja ei saa vuokraa.'],
   ['mortgage', 'Panttaus', 'Panttaamalla kohteen saa puolet hinnasta. Pantattu kohde ei kerää vuokraa.'],
@@ -1173,9 +1261,12 @@ function deedList(tiles) {
     const asset = game?.assets[tile.id];
     const row = node('li');
     const handle = button('', () => viewTile(tile.id));
-    const status = asset?.mortgaged ? 'Pantattu' : asset?.level === 5 ? 'Hotelli' : asset?.level ? `${asset.level} ${asset.level === 1 ? 'talo' : 'taloa'}` : tile.price ? euro(tile.price) : '';
+    const trio = tile.type === 'wellness' && asset && board.filter(t => t.type === tile.type && game.assets[t.id]?.owner === asset.owner).length;
+    const status = asset?.mortgaged ? 'Pantattu' : trio ? trio + '/3 · ' + euro(wellnessRent(trio)) : asset?.level === 5 ? 'Hotelli' : asset?.level ? `${asset.level} ${asset.level === 1 ? 'talo' : 'taloa'}` : tile.price ? euro(tile.price) : '';
     const title = node('span', 'deed-label', tile.name);
     if (tileColor(tile)) title.style.setProperty('--deed-color', tileColor(tile));
+    const thumb = placeImage(tile, 'place-thumb');
+    if (thumb) handle.append(thumb);
     handle.append(title, node('span', 'deed-status', status));
     row.append(handle);
     list.append(row);
@@ -1198,7 +1289,7 @@ function rateTable(rows) {
 const specialDetails = {
   start: 'Saat 200 €, kun ohitat LÄHTÖ-ruudun tai saavut siihen kulkiessasi eteenpäin.',
   jail: 'Jos olet vierailulla, voit jatkaa normaalisti. Vankilasta pääset maksamalla 50 €, käyttämällä vara-avaimen tai heittämällä tuplat. Kolmannen epäonnistuneen heiton jälkeen maksat 50 € ja liikut heiton mukaan.',
-  rest: 'Hengähdä Muumimailma Stashissa. Tästä ruudusta ei peritä maksua.',
+  rest: 'Hengähdä Muumimaailmassa. Tästä ruudusta ei peritä maksua.',
   goToJail: 'Siirry suoraan vankilaan. Et saa matkalla 200 €:n lähtörahaa.',
   post: 'Nosta Posti-kortti. Naantalista voi saapua maksu, hyvitys, kutsu tai vara-avain vankilaan.',
   event: 'Nosta Yllätys-kortti. Naantalin tapahtumista voi seurata palkinto, maksu tai siirto toiselle ruudulle.',
@@ -1210,6 +1301,30 @@ function viewTile(id) {
   const band = node('div', 'deed-band');
   if (tileColor(tile)) band.style.setProperty('--group', tileColor(tile));
   content.append(band);
+  const pictures = placeNames(tile);
+  if (pictures.length) {
+    const photos = node('div', 'place-gallery');
+    const large = placeImage(tile, 'place-large', pictures[0]);
+    const enlarge = button('', () => photos.classList.toggle('expanded'), 'photo-button');
+    enlarge.setAttribute('aria-label', 'Suurenna tai pienennä kohdekuvaa');
+    enlarge.append(large);
+    photos.append(enlarge);
+    if (pictures.length > 1) {
+      const strip = node('div', 'photo-switch');
+      for (const [index, name] of pictures.entries()) {
+        const tab = button(index ? 'Vanha silta' : 'Nykyinen silta', () => {
+          large.src = photoURL(name);
+          for (const other of strip.children) other.setAttribute('aria-pressed',String(other === tab));
+        },'button');
+        tab.setAttribute('aria-pressed',String(!index));
+        tab.prepend(placeImage(tile,'place-thumb',name));
+        strip.append(tab);
+      }
+      photos.append(strip);
+    }
+    photos.append(node('p','photo-credit', 'Pelin kuvitus · Tekoälyllä parannettu valokuva'));
+    content.append(photos);
+  }
   if (!tile.price) {
     const details = node('p', '', specialDetails[tile.type] ?? `Maksa pankille ${euro(tile.amount)}, kun saavut tähän ruutuun.`);
     details.lang = 'fi';
@@ -1224,7 +1339,7 @@ function viewTile(id) {
   }
   const asset = game?.assets[id];
   const owner = playerFor(asset?.owner);
-  const type = tile.group ? groups[tile.group].name : tile.type === 'utility' ? 'Yhtiö' : 'Liikenne';
+  const type = tile.type === 'wellness' ? 'Hyvinvointi' : tile.group ? groups[tile.group].name : tile.type === 'utility' ? 'Yhtiö' : 'Liikenne';
   content.append(node('p', '', `${type} · ${owner ? `Omistaja ${owner.name}` : 'Vapaa'}${asset?.mortgaged ? ' · Pantattu' : ''}`));
   const loan = Math.floor(tile.price / 2);
   const release = Math.ceil(loan * 11 / 10);
@@ -1233,6 +1348,11 @@ function viewTile(id) {
     const labels = ['Perusvuokra', '1 talo', '2 taloa', '3 taloa', '4 taloa', 'Hotelli'];
     rows.push(...tile.rents.map((rent, index) => [labels[index], euro(rent)]));
     rows.push(['Rakennushinta', euro(groups[tile.group].build)]);
+  } else if (tile.type === 'wellness') {
+    for (const n of [1,2,3]) rows.push([n === 3 ? 'Kaikki kolme · 3×' : n === 2 ? 'Kaksi kohdetta · 2×' : 'Yksi kohde', euro(wellnessRent(n))]);
+    const owned = board.filter(t => t.type === 'wellness' && asset && game.assets[t.id]?.owner === asset.owner).length;
+    content.append(node('p', '', wellnessRule));
+    if (owned) content.append(node('p','set-progress', owned + '/3 omistuksessa · ' + (asset.mortgaged ? 'Ei vuokraa' : 'Vuokra ' + euro(wellnessRent(owned)))));
   } else if (tile.type === 'transport') {
     rows.push(['1 / 2 / 3 / 4 omistusta', '€25 / €50 / €100 / €200']);
   } else {
@@ -1296,7 +1416,10 @@ function tradeDialog() {
       check.disabled = Boolean(tile.group && groupTiles[tile.group].some(other => game.assets[other.id]?.level));
       const asset = game.assets[tile.id];
       const labelEl = node('label', 'check');
-      labelEl.append(check, document.createTextNode(tile.name + (asset.mortgaged ? ' (pantattu)' : '')));
+      labelEl.append(check);
+      const thumb = placeImage(tile, 'place-thumb');
+      if (thumb) labelEl.append(thumb);
+      labelEl.append(document.createTextNode(tile.name + (asset.mortgaged ? ' (pantattu)' : '')));
       set.append(labelEl);
     }
     return set;
@@ -1408,7 +1531,7 @@ byId('privacy-button').addEventListener('click', privacyDialog);
 
 byId('directory-button').addEventListener('click', () => {
   const content = openDialog('Laudan ruudut');
-  content.append(node('p', '', 'Ruudut ovat järjestyksessä vasemman yläkulman LÄHTÖ-ruudusta myötäpäivään.'), deedList(board));
+  content.append(node('p', '', 'Ruudut ovat järjestyksessä vasemman yläkulman LÄHTÖ-ruudusta myötäpäivään.'), deedList(route.map(id => board[id])));
 });
 byId('rules-button').addEventListener('click', () => {
   const content = openDialog('Pelisäännöt');
@@ -1418,6 +1541,7 @@ byId('rules-button').addEventListener('click', () => {
     ['Heitä ja osta', 'Kierrä lautaa myötäpäivään. LÄHTÖ-ruudun ohittamisesta saat 200 €. Voit ostaa vapaan kohteen tai lähettää sen huutokauppaan. Tuplat antavat uuden heiton. Kolmet tuplat peräkkäin vievät vankilaan.'],
     ['Kerää vuokraa ja rakenna', 'Muiden pelaajien tontilla maksat vuokraa. Koko ryhmän tuplavuokra ja tasainen rakentaminen riippuvat huoneen asetuksista. Neljän talon jälkeen voit rakentaa hotellin.'],
     ['Käy kauppaa ja hanki rahaa', 'Tarjoa rahaa tai tontteja omalla vuorollasi. Rakennukset voi myydä puoleen hintaan. Panttaamalla saat puolet hinnasta, kun panttaus on sallittu huoneessa.'],
+    ['Hyvinvointikohteet', wellnessRule],
     ['Taimon Krouvi', 'Posti- tai Yllätys-ruudussa sinulta voidaan pyytää 20 €. Jos annat rahat, saat 30 € takaisin jommankumman seuraavan oman vuorosi alussa. Jos kieltäydyt tai aika loppuu, menetät 75 € seuraavan oman vuorosi alussa. Tuplat eivät aikaista tapahtumaa.'],
     ['Voita peli', 'Velka maksetaan automaattisesti, kun rahaa on tarpeeksi. Maksamaton velka voi johtaa konkurssiin. Vuoron eri toiminnoille on 150 sekuntia ja huutokauppavuorolle 30 sekuntia. Viimeinen jäljelle jäänyt voittaa.'],
   ];

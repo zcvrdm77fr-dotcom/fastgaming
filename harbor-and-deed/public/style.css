@@ -349,54 +349,61 @@ body {background:var(--bg)}
 .head-actions .symbol {width:19px;height:19px}
 @media(min-width:976px) {.board-wrap {position:sticky;top:clamp(12px,1.35vw,25px)}}
 
-/* Tile labels face the board's edge. The icon and pieces stay upright. */
+/* One reading direction all the way around the board. The two text tracks
+   have independent widths and the photo stays upright under the pieces. */
+.board {grid-template:1.45fr repeat(9,minmax(0,1fr)) 1.45fr / 1.45fr repeat(9,minmax(0,1fr)) 1.45fr;gap:.22%}
+.board .board-center {grid-area:2/2/11/11}
 .board .tile {
-  --tint:var(--color,#a9a0d7);
-  border-radius:.72cqi;box-shadow:none;justify-content:center;padding:.5cqi .28cqi;
-  font-size:1.48cqi;font-weight:600;letter-spacing:-.037em;gap:.48cqi;
-  background:color-mix(in srgb,var(--tint) 17%,#25203e);color:#fff
+  --tint:var(--color,#a9a0d7);position:relative;isolation:isolate;overflow:hidden;
+  min-width:0;padding:0;gap:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-rows:minmax(0,1fr);align-items:center;justify-items:center;
+  border-radius:.64cqi;background:color-mix(in srgb,var(--tint) 20%,#231e39);
+  color:#fff;box-shadow:none
 }
-.board .tile:hover {background:color-mix(in srgb,var(--tint) 27%,#25203e)}
-.board .tile.hasband {background:color-mix(in srgb,var(--color) 19%,#24203c)}
-.board .tile .band {display:none}
-.board .tile.event {--color:#fd8aba;background:#382848}
-.board .tile.post {--color:#ffc053;background:#3e3143}
+.board .tile::after {
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 0 .11cqi #ffffff22,inset 0 -.36cqi var(--tint)
+}
+.board .tile.event {--color:#fd8aba;background:#402744}
+.board .tile.post {--color:#ffc053;background:#43313d}
 .board .tile.start {--color:#8defbf;background:#224244}
 .board .tile.gojail,.board .tile.jail,.board .tile.rest {background:#332c50}
-.board .tile.transport {background:#2d4155}
-.board .tile.utility {background:#215065;--color:#6edfe5!important}
-.board .tile .symbol {width:2.75cqi;height:2.75cqi;stroke-width:2}
+.board .tile .tile-photo {position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+.board .tile.photographic::before {
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(90deg, #0d0a1cf7 0%, #100c21c7 22%, #19112833 62%, #18102633)
+}
+.board .tile.photographic:has(.tile-name.multiline)::before {
+  background:linear-gradient(90deg,#0d0a1cf7 0%,#110f23c4 41%,#13102022 78%)
+}
+.board .tile>.symbol {grid-area:1/2;width:3.2cqi;height:3.2cqi;max-width:92%;stroke-width:2}
 .board .tile:is(.event,.post,.corner)>.symbol {width:4cqi;height:4cqi}
 .board .tile.event>.symbol {stroke-width:3.5}
+.board .tile .tile-name,.board .tile .price {
+  writing-mode:vertical-rl;transform:rotate(180deg);white-space:pre;line-height:1.04;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;overflow-wrap:normal;hyphens:none;max-width:none;
+}
+.board .tile .tile-name {
+  grid-area:1/1; margin:0 .32cqi 0 .56cqi;font-size:1.64cqi;font-weight:720;
+  text-shadow:0 .12cqi .3cqi #0e091a,0 0 .3cqi #0e091a;
+}
 .board .tile .price {
-  display:block;font-variant-numeric:tabular-nums;line-height:1.05;white-space:nowrap;font-size:1.41cqi;
-  font-weight:580;color:#f8f6ff;background:#ffffff1a;border-radius:.42cqi;padding:.31cqi .65cqi;
+  grid-area:1/3;font-size:1.36cqi;line-height:1.05;font-weight:720;
+  background:#131026d9;color:#fff;border-radius:.42cqi;margin-right:.35cqi;padding:.47cqi .24cqi;
 }
-.tile .tile-name {max-width:100%;hyphens:auto}
-.board .tile.long-label {font-size:1.27cqi}
-.tile:not(.corner):has(.price)>.tile-name {min-height:2.9cqi;display:grid;align-content:center}
-.tile[data-edge=north]:not(.corner) .price {order:-2}
-.tile[data-edge=north]:not(.corner) .tile-name {order:-1}
-.tile[data-edge=south]:not(.corner) .price {order:2}
-.board .tile:is([data-edge=east],[data-edge=west]):not(.corner) {
-  flex-direction:row;gap:.5cqi;padding:.25cqi .45cqi
-}
-.tile:is([data-edge=east],[data-edge=west]):not(.corner) :is(.tile-name,.price) {
-  writing-mode:vertical-rl;min-height:0;max-height:100%;text-orientation:mixed;text-wrap:balance;
-}
-.board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-name {min-width:2.9cqi;justify-content:center}
-.board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .price {padding:.58cqi .32cqi}
-.tile[data-edge=west]:not(.corner) .price {order:-2}
-.tile[data-edge=west]:not(.corner) .tile-name {order:-1}
-.tile[data-edge=east]:not(.corner) :is(.tile-name,.price) {rotate:180deg}
-.board .tile.active-tile {outline:.34cqi solid var(--mint);outline-offset:-.34cqi;z-index:1}
-.tile .ownership {display:grid;place-items:center;right:-.14cqi;top:-.12cqi;z-index:2;min-width:2.1cqi;font-size:1.5cqi;color:#1c182c;font-weight:800;border-color:#1b172b}
-.tile.owner {box-shadow:inset 0 0 0 .25cqi var(--owner)}
-.tile.occupied .tile-tokens {order:0;max-height:3.45cqi;flex:0 1 auto;min-width:0}
-.tile.occupied .tile-tokens:not(.crowded) {width:auto;max-width:8.6cqi}
-.tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-tokens {max-width:3.6cqi;max-height:8.4cqi}
-.tile.occupied .tile-tokens.crowded {display:flex;max-height:5.1cqi}
-.tile-tokens.crowded .token {width:1.85cqi;height:1.85cqi}
+.board .tile:is(.event,.post,.corner) .tile-name {font-size:1.82cqi}
+.board .tile.owner::after {box-shadow:inset 0 0 0 .4cqi var(--owner)}
+.board .tile.active-tile {outline:.4cqi solid #fff;outline-offset:-.38cqi;z-index:1}
+.board .tile .ownership {right:.4cqi;top:.3cqi;z-index:2;display:grid;place-items:center;
+  width:1.85cqi;font-size:1.2cqi;line-height:1;color:#171428;border-color:#1b172b;font-weight:800}
+.board .tile .tile-tokens {grid-area:1/2;position:relative;width:100%;max-height:90%;z-index:1;align-self:center;gap:.04cqi}
+.board .tile .tile-tokens.crowded {display:flex;flex-flow:row wrap}
+.board .tile .tile-tokens .token {width:1.72cqi;height:1.72cqi;box-shadow:0 0 .25cqi .11cqi #141222b0}
+.board .tile .tile-tokens .token:only-child {width:3.15cqi;height:3.15cqi}
+.board .tile.occupied>.symbol {display:none}
+.board .tile.occupied:has(.crowded) .price {visibility:hidden}
+.board .tile .tile-tokens.crowded {grid-column:2/4;max-width:5.4cqi}
+.board .tile.occupied:has(.crowded) .ownership {top:.13cqi;right:.1cqi;width:1.45cqi;font-size:1cqi}
 .board .token,.player-icon {background:var(--token);color:#211a34;border:0;box-shadow:none}
 .board .token .symbol {width:72%;height:72%;stroke-width:2.35}
 .board .token:only-child {width:3.3cqi}
@@ -706,4 +713,132 @@ dialog:has(.meme-list) {width:min(94vw,850px)}
 @media (max-width:660px) {
   .privacy-bar {gap:0;justify-content:center;text-align:center}
   .room-form .remember-seat {font-size:12px}
+}
+
+/* A separate track for activity/chat keeps the buttons reachable at every size. */
+.board-center {display:grid;grid-template: minmax(0,1fr) 28% / minmax(0,1fr)}
+.board-center:has(.harbor-panel[hidden]) {grid-template-rows:minmax(0,1fr) 0}
+.board-center:has(.harbor-panel:not([open]):not([hidden])) {grid-template-rows:minmax(0,1fr) 10%}
+.board-center .turn-space {
+  grid-area:1/1;min-height:0;display:flex;flex-flow:column;justify-content:flex-end;
+  gap:1.35cqi;align-items:center;padding:1.7cqi 1.25cqi 1.55cqi
+}
+.board-center:has(.harbor-panel[hidden]) .turn-space {justify-content:center;padding-top:12cqi}
+.board-center .turn-space .board-turn {position:static;transform:none;width:100%;display:block;min-height:0;flex:none}
+.board-center .turn-space .roll-area {display:flex;flex-direction:column;gap:1cqi}
+.board-center .turn-space .dice {width:32cqi;flex:none}
+.board-center .turn-space .board-status {max-width:67cqi;line-height:1.25}
+.board-center .turn-space .board-status>span:last-child {white-space:normal;overflow-wrap:anywhere;overflow:visible}
+.board-center .harbor-panel,.board-center .harbor-panel.chat-open[open],.board-center .harbor-panel[open] {
+  grid-area:2/1;position:relative;inset:auto;height:auto;min-height:0;width:94%;margin:0 auto .8cqi;
+  border-top:1px solid #ffffff15;border-radius:0
+}
+.board-center .harbor-panel[open] .feed-body {min-height:0}
+.board-center .tabs {flex:none}
+.board-center .tabs button {white-space:nowrap;line-height:1;flex:none}
+.board-center .tabs .symbol {width:1em;height:1em}
+.board-center .feed-summary {min-height:4.3cqi}
+.board-center #turn-card:not([hidden]) {position:relative;inset:auto;min-height:0;flex:1 1 0;width:98%;max-height:36cqi}
+.board-center #turn-card:not([hidden])+.board-turn .dice {width:14cqi}
+.board-center #turn-card:not([hidden])+.board-turn #roll-total {top:2.2cqi;left:calc(50% + 9cqi)}
+.board-center #turn-card:not([hidden])+.board-turn .roll-area {gap:0}
+.board-center #turn-card:not([hidden])+.board-turn:has(#roll-action:not(:empty)) .board-status {display:none}
+.board-center #turn-card .card-drawn {grid-template-columns: min(27cqi,37%) minmax(0,1fr)}
+.board-center #turn-card .card-meme {max-width:100%;object-fit:contain}
+.board-center #roll-action:not(:empty),.buy-row,.quick-bids {display:flex;align-items:center;justify-content:center;gap:1cqi;flex-wrap:wrap}
+.board-center #roll-action {width:100%;line-height:1.2}
+.board-center #roll-action .button,.trial-roll {min-height:5.7cqi;font-size:2cqi;padding:.85cqi 1.95cqi;gap:.6cqi;line-height:1.2}
+.board-center #roll-action .button .symbol {width:1.1em;height:1.1em}
+.board-center #roll-action .button-primary {background:#7854de;color:#fff}
+.board-center #roll-action .button-primary:hover:enabled {background:#906af7}
+.board-center #roll-action .button:disabled {opacity:.55}
+.board-center #roll-action.buy-actions {flex-direction:column;gap:1.3cqi}
+.board[data-decision=purchase] .turn-space .dice {width:26cqi}
+.board[data-decision=purchase] #turn-card:not([hidden])+.board-turn :is(.dice,#roll-total),
+.board[data-decision=auction] .turn-space :is(.dice,#roll-total,#turn-card,.board-status) {display:none}
+.deed-preview {display:flex;align-items:center;justify-content:center;gap:1.1cqi;max-width:100%;padding:.55cqi 1.3cqi .55cqi .7cqi;
+  color:#fff;background:#211d36ed;border-left:.48cqi solid var(--swatch);font-size:2.2cqi;border-radius:.75cqi}
+.deed-preview:hover {background:#39314d}
+.deed-preview .place-thumb {width:6.4cqi;height:4.5cqi;border-radius:.45cqi}
+.deed-preview>.symbol {width:3cqi;height:3cqi;color:var(--swatch)}
+.deed-preview>.symbol:last-child {width:1.75cqi;height:1.75cqi;rotate:-90deg;color:#cdc6e7}
+.board[data-decision=auction] .turn-space {justify-content:center}
+.board-center #roll-action.auction-sheet {
+  display:grid;max-width:57cqi;gap:1.4cqi;grid-template-columns:minmax(0,1fr);border-radius:1.45cqi;
+  padding:2cqi 2.45cqi;background:#221d36f7;border:1px solid #c9bdf12e;font-size:1.95cqi;box-shadow:0 1.2cqi 3.2cqi #09081577
+}
+.auction-sheet .deed-preview {justify-self:center}
+.auction-head,.auction-price {display:flex;justify-content:space-between;align-items:center;gap:.7cqi}
+.auction-head {color:#bdb2df;font-size:1.82cqi}
+.auction-head strong {text-transform:uppercase;letter-spacing:.07em;color:#d1c3ff}
+.auction-price {font-size:2cqi;overflow-wrap:anywhere;border-block:1px solid #ffffff1a;padding:.7cqi 0}
+.auction-price strong {font-size:3.65cqi;color:#85e6d6;white-space:nowrap}
+.bidder {text-align:center;overflow-wrap:anywhere;font-weight:600}
+.board-center #roll-action .quick-bids {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.board-center #roll-action .quick-bids .button {flex-direction:column;gap:0;background:#49396e}
+.board-center #roll-action .quick-bids .button:hover:enabled {background:#644a9e}
+.quick-bids small {color:#dbccff;font-size:.81em}
+.auction-sheet .dialog-form {grid-template-columns:minmax(0,1fr) auto auto;gap:.85cqi}
+.auction-sheet input {width:100%;min-width:0;padding:.6cqi 1.3cqi;font-size:max(16px,2.1cqi);border-radius:.7cqi}
+.auction-sheet .field-error {grid-column:1/-1;grid-row:2;font-size:1.6cqi}
+.auction-sheet .field-error:empty {display:none}
+.directory .deed-label {margin-right:auto;overflow-wrap:normal;hyphens:manual}
+.directory .button {padding:7px 10px}
+.place-thumb {flex:none;width:45px;height:34px;border-radius:5px;object-fit:cover}
+.check .place-thumb {width:31px;height:26px}
+.place-gallery {margin:0 0 15px}
+.photo-button {display:block;width:100%;padding:0;cursor:zoom-in;background:#161227;border-radius:9px;overflow:hidden}
+.place-large {display:block;width:100%;max-height:clamp(170px,30dvh,310px);object-fit:contain}
+.expanded .place-large {max-height:none}
+.expanded .photo-button {cursor:zoom-out}
+dialog:has(.place-gallery.expanded) {width:min(96vw,1080px)}
+.dialog-content .photo-credit {font-size:11px;color:var(--muted);margin:5px 0}
+.photo-switch {display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.photo-switch .button {padding:3px 8px 3px 3px;font-size:12px}
+.photo-switch .button[aria-pressed=true] {border-color:var(--mint)}
+.set-progress {color:#7ee9bc;font-weight:700}
+@media(max-width:660px) {
+  .board-center .harbor-panel[open].chat-open {margin:0 auto}
+  .board-center:has(.chat-open[open]:not([hidden])) {grid-template-rows:minmax(0,1fr) 35%}
+  .board-center .chat-form input,.board-center .send-button {min-height:7.7cqi;height:7.7cqi;padding:0 1.5cqi}
+  .board-center .turn-space .dice {width:31cqi}
+  .board-center #roll-action .button,.board-center .trial-roll {min-height:8.25cqi;font-size:2.9cqi;padding:1cqi 2.1cqi}
+  .board-center #roll-action.jail-actions .button {font-size:2.48cqi;padding:.8cqi 1.25cqi}
+  .board-center .turn-space .board-status {font-size:2.85cqi}
+  .board-center .turn-space #turn-card:not([hidden])+.board-turn .dice {width:11.5cqi}
+  .board-center .turn-space #turn-card:not([hidden])+.board-turn #roll-total {font-size:3.6cqi;top:1.15cqi;left:calc(50% + 7cqi)}
+  .board-center .turn-space .deed-preview {font-size:3.15cqi;gap:1.4cqi}
+  .deed-preview .place-thumb {width:8cqi;height:5.8cqi}
+  .board-center #roll-action.auction-sheet {max-width:67cqi;gap:1.1cqi;padding:1.4cqi 2cqi;font-size:2.6cqi}
+  .auction-head {font-size:2.45cqi}
+  .auction-price {font-size:2.55cqi}
+  .auction-price strong {font-size:4cqi}
+  .board-center #roll-action.auction-sheet .button {font-size:2.75cqi;min-height:7cqi;padding:.5cqi 1.2cqi}
+  .board-center .turn-space:has(#turn-card:not([hidden])) {gap:.7cqi;padding-block:.85cqi}
+  .board-center #turn-card .meme-heading {font-size:3.04cqi}
+  .board-center #turn-card .card-source {font-size:2.25cqi}
+  .board-center #turn-card p {font-size:2.9cqi}
+  .board-center #turn-card .card-drawn {padding:1.15cqi;gap:.6cqi 1.4cqi}
+  .board-center #turn-card:not([hidden])+.board-turn:has(#roll-action:not(:empty)) :is(.dice,#roll-total) {display:none}
+  .board-center #turn-card:not([hidden])+.board-turn .board-status {font-size:2.5cqi}
+}
+
+.board-center #roll-action .quick-bids .button {white-space:nowrap;max-width:100%}
+.board-center #roll-action.auction-sheet {max-height:48cqi;overflow:auto;overscroll-behavior:contain}
+.board .tile .tile-name {padding-bottom:.07em}
+.board-center .turn-space {overflow:auto;overscroll-behavior:contain}
+.board-center .turn-space .board-turn {margin-top:auto}
+.board-center:has(.harbor-panel[hidden]) .turn-space .board-turn,
+.board[data-decision=auction] .turn-space .board-turn {margin-top:0}
+.board-center .turn-space #turn-card:not([hidden]) {flex-shrink:0;min-height:17cqi}
+.board .tile:is([data-edge=east],[data-edge=west]) .tile-tokens:not(.crowded) {max-width:4cqi}
+.board .tile[data-landmark=train] img {object-position:32% center}
+.board .tile[data-landmark=cafe] img {object-position:56% center}
+.board-center #roll-action .field-error:not(:empty) {overflow-wrap:anywhere}
+@media(max-width:660px) {
+  .board-center:has(.chat-open[open]) #roll-action.auction-sheet {max-height:44cqi}
+  .board-center .turn-space .board-turn {max-width:100%}
+  .board-center .turn-space #turn-card:not([hidden]) .meme-heading {flex-wrap:wrap}
+  .board-center .turn-space #turn-card:not([hidden]) .meme-heading b {white-space:nowrap}
+  .board-center .turn-space .board-status {max-height:7.7cqi}
 }

@@ -1,5 +1,5 @@
-import { board, boardFor, groups, groupTiles, jailIndex, settings } from './board.js?v=1.4.0';
-import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.4.0';
+import { board, boardFor, groups, groupTiles, jailIndex, settings, route, stepFrom, wellnessRent } from './board.js?v=1.11.0';
+import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.11.0';
 import { decksFor } from './cards.js?v=1.10.0';
 
 export class GameError extends Error {
@@ -138,12 +138,12 @@ function sendToJail(game, player) {
 }
 
 function moveForward(game, player, count) {
-  const next = player.position + count;
-  if (next >= board.length) {
+  const next = route.indexOf(player.position) + count;
+  if (next >= route.length) {
     player.cash += settings.salary;
     addLog(game, `${player.name} sai 200 €, kun ohitti LÄHTÖ-ruudun.`);
   }
-  player.position = next % board.length;
+  player.position = route[next % route.length];
 }
 
 export function rentFor(game, tile, diceTotal) {
@@ -151,6 +151,7 @@ export function rentFor(game, tile, diceTotal) {
   if (!asset || asset.mortgaged) return 0;
   if (roomOptions(game).noJailRent && findPlayer(game, asset.owner)?.jail != null) return 0;
   const matching = board.filter(other => other.type === tile.type && game.assets[other.id]?.owner === asset.owner);
+  if (tile.type === 'wellness') return wellnessRent(matching.length);
   if (tile.type === 'transport') return 25 * 2 ** (matching.length - 1);
   if (tile.type === 'utility') return diceTotal * (matching.length === 2 ? 10 : 4);
   if (asset.level) return tile.rents[asset.level];
@@ -283,8 +284,8 @@ function drawCard(game, player, key, depth) {
     if (cost) return charge(game, player, cost, card.title);
   }
   if (Number.isInteger(card.move) || card.back) {
-    if (card.back) player.position = (player.position + board.length - card.back) % board.length;
-    else moveForward(game, player, (card.move - player.position + board.length) % board.length || board.length);
+    if (card.back) player.position = stepFrom(player.position, -card.back);
+    else moveForward(game, player, (route.indexOf(card.move) - route.indexOf(player.position) + route.length) % route.length || route.length);
     return land(game, player, depth + 1);
   }
   finishLanding(game);
@@ -296,7 +297,7 @@ function land(game, player, depth = 0) {
   if (tile.type === 'goToJail') return sendToJail(game, player);
   if (tile.type === 'rest' && roomOptions(game).vacationCash && game.vacationPot > 0) {
     player.cash += game.vacationPot;
-    addLog(game, `${player.name} sai Muumimailma Stashista ${money(game.vacationPot)}.`);
+    addLog(game, `${player.name} sai Muumimaailman potista ${money(game.vacationPot)}.`);
     game.vacationPot = 0;
   }
   if (tile.type === 'fee') return charge(game, player, tile.amount, tile.name);
