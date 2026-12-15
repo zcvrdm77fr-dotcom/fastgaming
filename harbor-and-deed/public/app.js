@@ -360,7 +360,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.7.0');
+  url.searchParams.set('v', '1.7.1');
   url.searchParams.set('room', code);
   if (activeOptions().privateRoom && game.inviteKey) url.searchParams.set('invite', game.inviteKey);
   const link = field('Kutsulinkki', 'invite-link', 'url');
@@ -1361,16 +1361,16 @@ function setLocal(state) {
 
 // Static previews are separate from the server's shuffled card order.
 const pictures = {
-  pantti: 'Pesukarhu palauttamassa Juspen seltseritölkkejä',
   pizza: 'Lokki varastamassa pizzaa rannassa',
   dj: 'Aurinkolasipäinen kissa levysoittimien takana',
   hirvi: 'Hirvi vaahtokylvyssä',
 };
 function picture(card) {
-  if (['upi.webp','lokki.webp'].includes(card.image)) {
+  const seltzers = card.image === 'pantti';
+  if (seltzers || ['upi.webp','lokki.webp'].includes(card.image)) {
     const img = node('img','card-meme');
-    img.src = './memes/' + card.image;
-    img.alt = card.title;
+    img.src = seltzers ? './memes/juspe.webp' : './memes/' + card.image;
+    img.alt = seltzers ? 'Pesukarhu palauttamassa kärryllistä Juspe Seltzer -tölkkejä' : card.title;
     return img;
   }
   if (!Object.hasOwn(pictures,card.image)) return null;
@@ -1411,7 +1411,7 @@ function gallery() {
   const order = ['upi.webp','pantti','dj','lokki.webp','hirvi','pizza'];
   for (const id of order) {
     const card = all.find(entry => entry.image === id);
-    const open = button('', () => openDialog(card.title).append(drawCard(card)), 'sample');
+    const open = button('', () => openDialog(decks.post.includes(card) ? 'Posti' : 'Yllätys').append(drawCard(card)), 'sample');
     const caption = node('span','sample-label');
     const text = id === 'lokki.webp' ? 'Sataman lokki' : card.title;
     const gain = card.cash > 0;

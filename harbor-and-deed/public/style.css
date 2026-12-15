@@ -342,7 +342,7 @@ body {background:var(--bg)}
 .head-actions {gap:1px}
 .head-actions .button {border:0;background:none;min-height:36px;width:35px;padding:0;color:#b5aecb}
 .head-actions .button:hover {color:white;background:#2c2542}
-.head-actions .button:has(.symbol) strong,.head-actions button>span:nth-child(2) {display:none}
+.head-actions .deck-link strong,.head-actions button>span:nth-child(2) {display:none}
 #event-deck {color:#ff9ac4}
 #post-deck {color:#ffc76c}
 #fullscreen {width:35px}
@@ -449,14 +449,14 @@ input::placeholder {color:#938ca9}
 .meme-samples {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 14px}
 .sample {text-align:left;display:flex;flex-direction:column;gap:8px;align-items:stretch}
 .sample .card-meme {width:100%;aspect-ratio:1.48;object-fit:cover;border-radius:6px;overflow:hidden;background-color:#211b35}
+.sample img.card-meme {object-position:50% 34%}
 .sample:hover .card-meme {filter:brightness(1.09)}
 .sample div.card-meme {background-image:url('./memes/naantali.webp');background-size:201% auto}
-.sample .meme-pantti {background-position:0 14%}
 .sample .meme-pizza {background-position:100% 13%}
 .sample .meme-dj {background-position:0 86%}
 .sample .meme-hirvi {background-position:100% 86%}
-.sample-label {display:flex;justify-content:space-between;align-items:start;gap:3px 6px;flex-wrap:wrap;font-size:clamp(13px,1vw,17px)}
-.sample-label strong {font-weight:550;line-height:1.22}
+.sample-label {display:grid;align-content:start;gap:4px;font-size:clamp(13px,1vw,17px)}
+.sample-label strong {font-weight:550;line-height:1.22;text-wrap:balance}
 .sample-label b {font-weight:650;font-size:.95em;white-space:nowrap;line-height:1.25}
 .gain {color:#7eeac5}
 .loss {color:#ff9caa}
@@ -464,7 +464,6 @@ input::placeholder {color:#938ca9}
 .card-drawn p,.stage .card-drawn p {color:#e4dff4}
 .dialog-content>.card-drawn .card-meme {max-width:425px}
 .card-drawn .card-meme {object-fit:contain}
-.card-drawn .meme-pantti {background-position:0 0}
 #players-panel .panel-heading {padding:14px 21px 5px}
 .players {gap:0;max-height:none;padding:7px 12px 12px}
 .player {
