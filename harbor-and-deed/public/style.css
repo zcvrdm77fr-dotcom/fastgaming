@@ -666,3 +666,13 @@ input::placeholder {color:#938ca9}
   #turn-card:not([hidden])+.board-turn #roll-action .button {min-height:8.5cqi;font-size:3.1cqi}
   #turn-card[data-choice=yes]:not([hidden])+.board-turn #roll-action .button {min-width:24cqi}
 }
+
+.solo-controls {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:stretch}
+.solo-controls select {min-height:44px;font-weight:600;cursor:pointer;padding:7px 10px}
+.solo-controls .solo-play {background:#84e4dc;color:#102537;white-space:normal;line-height:1.2;padding:8px 10px}
+.solo-controls .solo-play:hover {background:#a7f6ec}
+.solo-resume {grid-column:1/-1}
+@media (max-width:410px) {
+  .stage .primary-actions .solo-play {font-size:13px;gap:6px;padding:7px}
+  .solo-controls select {font-size:13px;padding:5px}
+}

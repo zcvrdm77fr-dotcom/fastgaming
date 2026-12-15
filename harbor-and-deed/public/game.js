@@ -398,23 +398,23 @@ function manageAsset(game, player, type, tileId) {
     requireThat(player.cash >= cost, 'Not enough cash to build.');
     payBank(game, player, cost);
     asset.level++;
-    detail = asset.level === 5 ? 'built a hotel at' : 'built a house at';
+    detail = asset.level === 5 ? 'rakensi hotellin kohteeseen' : 'rakensi talon kohteeseen';
   } else if (type === 'sellBuilding') {
     requireThat(asset.level > 0 && (!roomOptions(game).evenBuild || asset.level === Math.max(...levels)), 'Sell evenly, starting with a most-developed deed.');
     player.cash += sellValue(tile);
     asset.level--;
-    detail = 'sold an improvement at';
+    detail = 'myi rakennuksen kohteesta';
   } else if (type === 'mortgage') {
     requireThat(roomOptions(game).mortgage, 'Panttaus on pois käytöstä.');
     requireThat(!asset.mortgaged && levels.every(level => level === 0), 'Sell all improvements in the color group before mortgaging.');
     asset.mortgaged = true;
     player.cash += loan;
-    detail = 'mortgaged';
+    detail = 'panttasi kohteen';
   } else {
     requireThat(game.phase !== 'debt' && asset.mortgaged && player.cash >= release, `Release a mortgage for ${money(release)} after settling any debt.`);
     asset.mortgaged = false;
     payBank(game, player, release);
-    detail = 'released the mortgage on';
+    detail = 'lunasti kohteen';
   }
   addLog(game, `${player.name} ${detail} ${tile.name}.`);
   checkDebt(game);

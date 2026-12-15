@@ -1,7 +1,8 @@
 import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR } from './invite.js?v=1.7.0';
 import { decksFor } from './cards.js?v=1.8.0';
-import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.8.0';
+import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.9.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.9.0';
 import { boardFor, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.4.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.4.0';
 
@@ -62,6 +63,8 @@ const randomHex = length => Array.from(
 ).join('');
 let localGame = null;
 const sharedKey = 'harbor-local-1';
+const soloKey = 'harbor-bots-1';
+let botTimer;
 const lastRoomKey = 'harbor-recent-room';
 let board = boardFor('classic');
 const activeOptions = () => game?.options ?? defaultOptions;
@@ -85,6 +88,7 @@ let actionPending = false;
 let manualJoin = false;
 let toastTimer;
 let clockOffset = 0;
+let fastBots = load('harbor-fast-bots', true) === true;
 
 function load(key, persistent = false) {
   try {
@@ -235,12 +239,12 @@ async function act(type, details = {}, onSuccess) {
   if (localGame) {
     try {
       const next = structuredClone(localGame);
-      const actor = ['acceptTrade', 'declineTrade'].includes(type) ? next.offer?.to : session.playerId;
+      const actor = !next.solo && ['acceptTrade', 'declineTrade'].includes(type) ? next.offer?.to : session.playerId;
       applyAction(next, actor, { ...details, type }, Date.now());
-      next.revision++;
-      next.sequence++;
-      setLocal(next);
+      const reply = next.solo && type === 'proposeTrade' && replyToTrade(next);
+      commitLocal(next);
       onSuccess?.();
+      if (reply) notice(reply);
     } catch (error) {
       notice(error.message);
       throw error;
@@ -268,7 +272,7 @@ const actionButton = (label, type, options = {}) => button(label,
 function updateUrl() {
   const url = new URL(location.href);
   url.searchParams.delete('local');
-  if (localGame) url.searchParams.set('local','1');
+  if (localGame) url.searchParams.set('local', localGame.solo ? 'bots' : '1');
   if (code) url.searchParams.set('room', code);
   else url.searchParams.delete('room');
   if (code && inviteToken) url.searchParams.set('invite', inviteToken);
@@ -277,6 +281,7 @@ function updateUrl() {
 }
 
 function clearSeat(message, keepCode = false) {
+  clearTimeout(botTimer);
   streamController?.abort();
   if (code) {
     if (recentRoom()?.token === session?.token) save(lastRoomKey, undefined, true);
@@ -360,7 +365,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.8.0');
+  url.searchParams.set('v', '1.9.0');
   url.searchParams.set('room', code);
   if (activeOptions().privateRoom && game.inviteKey) url.searchParams.set('invite', game.inviteKey);
   const link = field('Kutsulinkki', 'invite-link', 'url');
@@ -561,12 +566,13 @@ function renderStage() {
     const joining = Boolean(code) || manualJoin;
     document.body.classList.toggle('has-invite', Boolean(code));
     eyebrow.textContent = joining ? 'VERKKOPELI' : `NAANTALI  /  ${defaultOptions.maxPlayers} PAIKKAA`;
-    title.textContent = joining ? 'Liity huoneeseen' : 'Pelaa kavereiden kanssa';
+    title.textContent = joining ? 'Liity huoneeseen' : 'Aloita peli';
     description.textContent = code ? 'Kutsu on valmiina. Liity yhdellä painalluksella.'
-      : joining ? 'Yksityiseen huoneeseen pääset koko kutsulinkillä.' : 'Luo huone ja kutsu mukaan viisi kaveria.';
+      : joining ? 'Yksityiseen huoneeseen pääset koko kutsulinkillä.' : 'Kutsu kaverit huoneeseen tai pelaa botteja vastaan.';
     const recent = recentRoom();
     if (recent && !manualJoin) primary.append(button('Palaa omaan huoneeseen', () => returnToRoom(recent)));
     primary.append(roomForm(joining));
+    if (!joining) primary.append(soloControls());
     if (!joining) support.append(button('Avoimet huoneet', openRooms, 'button button-secondary'));
     support.append(button(joining ? 'Luo oma huone' : 'Liity koodilla', () => {
       if (code) clearSeat();
@@ -624,16 +630,37 @@ function renderStage() {
     return;
   }
 
+  if (game.solo && soloDone(game)) {
+    eyebrow.textContent = 'BOTTIPELI · KIERROS ' + game.round;
+    title.textContent = game.winner === game.host ? 'Voitit pelin!' : 'Putosit pelistä';
+    if (game.winner && game.winner !== game.host) description.textContent = playerFor(game.winner).name + ' voitti pelin.';
+    primary.append(button('Pelaa uudelleen', () => {
+      const restart = createSolo(current.name, game.players.length - 1);
+      clearSeat();
+      startSolo(restart);
+    }, 'button button-primary'));
+    support.append(button('Päävalikkoon', () => clearSeat()));
+    return;
+  }
   if (game.status === 'finished') {
     title.textContent = game.winner ? `${playerFor(game.winner)?.name} voitti!` : 'Peli päättyi';
     primary.append(button('Uusi peli', () => clearSeat(), 'button button-primary'));
     return;
   }
 
-  eyebrow.textContent = (localGame ? 'PAIKALLISPELI · ' : '') + `KIERROS ${game.round}`;
+  eyebrow.textContent = (game.solo ? 'BOTTIPELI · ' : localGame ? 'PAIKALLISPELI · ' : '') + `KIERROS ${game.round}`;
   if (localGame) support.append(button('Tallenna ja poistu', () => clearSeat()));
+  if (game.solo) {
+    const speed = button(fastBots ? 'Normaali nopeus' : 'Nopeat botit', () => {
+      fastBots = !fastBots;
+      save('harbor-fast-bots', fastBots, true);
+      speed.textContent = fastBots ? 'Normaali nopeus' : 'Nopeat botit';
+      queueBot();
+    });
+    support.append(speed);
+  }
   const turnPlayer = playerFor(game.turn);
-  title.textContent = myTurn() && !localGame ? 'Sinun vuorosi' : `Vuorossa ${turnPlayer?.name}`;
+  title.textContent = myTurn() && (!localGame || game.solo) ? 'Sinun vuorosi' : `Vuorossa ${turnPlayer?.name}`;
   const timer = node('span', 'deadline');
   timer.id = 'deadline';
   timer.hidden = Boolean(localGame);
@@ -647,7 +674,7 @@ function renderStage() {
 
   if (game.phase === 'krouvi') {
     if (myTurn()) {
-      title.textContent = localGame ? turnPlayer.name + ' valitsee' : 'Annatko 20 €?';
+      title.textContent = localGame && !game.solo ? turnPlayer.name + ' valitsee' : 'Annatko 20 €?';
       description.textContent = current.cash < 20 ? 'Taskussa on alle 20 €.' : localGame ? 'Valitse laudan keskeltä.' : 'Jos aika loppuu, et anna rahaa.';
       rollAction.append(
         actionButton('Anna 20 €', 'give20', { style: 'primary', disabled: current.cash < 20 }),
@@ -697,7 +724,7 @@ function renderStage() {
       primary.append(button('Hakeudu konkurssiin', confirmBankruptcy, 'button button-danger'));
     }
   } else {
-    if (!myTurn()) description.textContent = 'Odotetaan vuoron päättymistä.';
+    if (!myTurn()) description.textContent = game.solo ? game.log.at(-1)?.text : 'Odotetaan vuoron päättymistä.';
     if (myTurn()) primary.append(actionButton('Päätä vuoro', 'end', { style: 'primary' }));
   }
 }
@@ -746,7 +773,7 @@ function renderPlayers() {
     } else {
       const deeds = holdings(player.id);
       const count = deeds.length;
-      const portfolioButton = button(`${count} ${count === 1 ? 'omistus' : 'omistusta'}${player.id === session?.playerId ? ' · Sinä' : ''}`, () => portfolio(player.id), 'text-button');
+      const portfolioButton = button(`${count} ${count === 1 ? 'omistus' : 'omistusta'}${player.id === session?.playerId ? ' · Sinä' : player.bot ? ' · Botti' : ''}`, () => portfolio(player.id), 'text-button');
       portfolioButton.setAttribute('aria-label', `Näytä pelaajan ${player.name} omistukset`);
       infoBlock.append(portfolioButton);
       if (count) {
@@ -870,14 +897,15 @@ function renderBoard(previous) {
     ? previous.lastRoll?.id !== game.lastRoll.id
     : !previous.dice || previous.doubles !== game.doubles || previous.dice.some((n,i) => n !== values[i]));
   const demo = !game || game.status === 'lobby';
-  showDice(values ?? demoFaces, rolled);
-  showTotal(values, rolled);
+  const toss = rolled && !(game.solo && fastBots && playerFor(game.lastRoll?.player)?.bot);
+  showDice(values ?? demoFaces, toss);
+  showTotal(values, toss);
   for (const type of deckTypes) byId(`${type}-deck`).classList.toggle('drawn', game?.card?.deck === type);
   dice.disabled = !(demo || (myTurn() && game.phase === 'roll' && !table.classList.contains('tossing')));
   const label = values ? 'Nopat ' + values.join(' ja ') : '';
   dice.setAttribute('aria-label', demo ? 'Kokeile noppia' : dice.disabled ? label || 'Nopat' : 'Heitä noppia. ' + label);
   const status = byId('board-status');
-  const statusText = game?.status === 'playing' && !(myTurn() && ['roll','krouvi'].includes(game.phase))
+  const statusText = game?.status === 'playing' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi'].includes(game.phase))
     ? game.phase === 'auction' ? 'Huutokauppa' : playerFor(game.turn)?.name ?? ''
     : '';
   const activePlayer = playerFor(game?.turn);
@@ -1277,7 +1305,7 @@ function renderOffer() {
     node('p', '', `${from.name} tarjoaa ${describe(offer.give)}.`),
     node('p', '', `${to.name} tarjoaa ${describe(offer.take)}.`));
   const details = { offerId: offer.id };
-  if (localGame || offer.to === session?.playerId) {
+  if ((localGame && !localGame.solo) || offer.to === session?.playerId) {
     panel.append(actionButton('Hyväksy', 'acceptTrade', { details, style: 'primary' }), actionButton('Hylkää', 'declineTrade', { details }));
   }
   if (offer.from === session?.playerId) panel.append(actionButton('Peru tarjous', 'cancelTrade', { details }));
@@ -1317,6 +1345,7 @@ function showTotal(values, toss) {
         renderBoard();
         renderStage();
         renderOffer();
+        queueBot();
       }
     }, 825);
   }
@@ -1356,14 +1385,76 @@ function localSetup() {
   content.append(form);
 }
 
+function startSolo(state) {
+  setLocal(state);
+  table.scrollIntoView({ block: 'center' });
+}
+
+function savedSolo() {
+  const saved = load(soloKey, true);
+  return saved?.solo && !soloDone(saved) ? saved : null;
+}
+
+function soloControls() {
+  const row = node('div', 'solo-controls');
+  const choices = Array.from({ length: maxBots }, (_, i) => [i+1, i ? (i+1) + ' bottia' : '1 botti']);
+  const { select } = optionSelect('Bottien määrä', 'bot-count', choices, maxBots);
+  select.setAttribute('aria-label', 'Bottien määrä');
+  const start = () => {
+    const name = byId('display-name').value.trim();
+    if (name) save('harbor-name', name);
+    startSolo(createSolo(name, Number(select.value)));
+  };
+  const play = button('Pelaa botteja vastaan', () => {
+    if (!savedSolo()) return start();
+    const content = openDialog('Aloitetaanko uusi bottipeli?');
+    const actions = node('div', 'dialog-actions');
+    actions.append(button('Peruuta', () => dialog.close()), button('Aloita uusi peli', () => {
+      dialog.close();
+      start();
+    }, 'button button-primary'));
+    content.append(node('p', '', 'Uusi peli korvaa keskeneräisen bottipelin.'), actions);
+  }, 'button solo-play');
+  play.insertAdjacentHTML('afterbegin', icon('dice'));
+  row.append(play, select);
+  if (savedSolo()) row.append(button('Jatka bottipeliä', () => {
+    const saved = savedSolo();
+    if (saved) startSolo(saved);
+    else renderStage();
+  }, 'button button-secondary solo-resume'));
+  return row;
+}
+
+function queueBot() {
+  clearTimeout(botTimer);
+  const state = localGame;
+  if (!nextBot(state) || table.classList.contains('tossing') || document.hidden) return;
+  const showCard = state.card && state.phase !== 'auction';
+  const delay = showCard ? (fastBots ? 550 : 1550) : fastBots ? 125 :
+    state.phase === 'auction' ? 230 : 425;
+  botTimer = setTimeout(() => {
+    if (localGame !== state || document.hidden) return;
+    const next = structuredClone(state);
+    if (playSoloStep(next)) commitLocal(next);
+  }, delay);
+}
+
+function commitLocal(next) {
+  next.revision++;
+  next.sequence++;
+  setLocal(next);
+}
+
 function setLocal(state) {
+  const entering = !localGame;
   localGame = state;
   code = inviteToken = '';
-  session = {playerId: state.auction?.bidder ?? state.turn ?? state.winner};
+  session = {playerId: state.solo ? state.host : (state.auction?.bidder ?? state.turn ?? state.winner)};
   online = state.players.map(p => p.id);
-  save(sharedKey, state, true);
-  updateUrl();
+  save(state.solo ? soloKey : sharedKey, state, true);
+  if (entering) updateUrl();
   applyState(state);
+  queueBot();
 }
 
 // Static previews are separate from the server's shuffled card order.
@@ -1454,7 +1545,8 @@ function showDeck(type) {
 }
 
 if (code) session = load(seatKey(code)) ?? null;
-if (!code && params.has('local') && load(sharedKey,true)) setLocal(load(sharedKey,true));
+const restored = !code && params.has('local') && load(params.get('local') === 'bots' ? soloKey : sharedKey, true);
+if (restored) setLocal(restored);
 else {
   renderEverything();
   if (session) void connect();
@@ -1464,3 +1556,4 @@ function reconnect() {
 }
 window.addEventListener('online',reconnect);
 document.addEventListener('visibilitychange',reconnect);
+document.addEventListener('visibilitychange',queueBot);
