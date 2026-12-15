@@ -1,3 +1,8 @@
+const krouvi = {
+  title: 'Taimon Krouvi', text: 'Nipari pyytää lainaan 20 €. ”Saat kolkyt takas, ihan oikeesti.”',
+  image: 'krouvi', choice: 'krouvi',
+};
+
 export const decks = {
   event: [
     { title: 'Presidentti Kultarannassa', text: 'Siirry Presidentin kesäasunnon ruutuun.', move: 32 },
@@ -19,6 +24,13 @@ export const decks = {
     { title: 'Kultarannan valtiovierailu', text: 'Kohteessa {property} järjestetty vierailu toi 120 € tuloja.', cash: 120, properties: [24, 25, 32] },
     { title: 'DJ Karvapallo', text: 'Rompan kotibileissä kissa käveli mikserin yli. Kesän kovin biisi. Saat keikkapalkkiona 100 €.', cash: 100, image: 'dj' },
     { title: 'Paljussa on hirvi', text: 'Pasi sanoi, että paljuun mahtuu vielä yksi. Uusi pohja maksaa sinulle 100 €.', cash: -100, image: 'hirvi' },
+    { title: 'Miro rullas sut', text: 'Naantalin kovin roadman lähti rannasta sun viiskymppisen kanssa.', cash: -50, image: 'miro' },
+    { title: 'Läppäri otti portaat', text: 'Läppärisi tippui Naantalin lukion portaissa. Välilyönti löytyi vasta alakerrasta.', cash: -100, image: 'laptop' },
+    { title: 'Viiskymppinen!', text: 'Löysit maasta 50 € Vanhassakaupungissa. Kerrankin kannatti katsoa jalkoihin.', cash: 50, image: 'found' },
+    { title: 'Pasin pihakeikka', text: '”Mä kannoin vaan yhden kajarin.” Pasi maksoi silti koko illasta.', cash: 60 },
+    { title: 'Rompan muuttokeikka', text: 'Sohva ei mahtunut ovesta. Sait sen parvekkeelta sisään ja Rompalta 80 €.', cash: 80 },
+    { title: 'Yöllinen taksikyyti', text: 'Heräsit taksissa. Olit jo kotipihassa, kun tilasit sen.', cash: -35 },
+    krouvi,
   ],
   post: [
     { title: 'Vanhankaupungin torimyynti', text: 'Saat Naantalin Vanhankaupungin torimyynnistä 100 €.', cash: 100 },
@@ -31,6 +43,13 @@ export const decks = {
     { title: 'Myrsky Naantalin rannassa', text: 'Maksa 65 € myrskyn jälkien siivoamiseen Naantalin rannassa.', cash: -65 },
     { title: 'Juspen seltserit 😂😂', text: 'Juspe sanoi ottaneensa pari. Pesukarhu palautti tölkit ja toi sulle 45 € pantteja.', cash: 45, image: 'pantti' },
     { title: 'Lokin kotiinkuljetus', text: 'Tilasit kolme pizzaa rantaan. Lokki kuittasi tilauksen toimitetuksi. Maksat 45 €.', cash: -45, image: 'pizza' },
+    { title: 'Akku loppui', text: 'Kännykästä loppui akku. Ostit uuden laturin ja löysit vanhan repusta.', cash: -50, image: 'charger' },
+    { title: 'Palkkapäivä', text: 'Kesätyöpaikka maksoi viimein viime kesän sunnuntailisät.', cash: 100 },
+    { title: 'Huppari pesuun', text: 'Tyhjensit taskut. Löysit kuitin, purkan ja kaksi kaksikymppistä.', cash: 40 },
+    { title: 'Tuli tuplana', text: 'Tilasit pizzan kahdesti. Kuski kysyi, onko teillä juhlat. Ei ole.', cash: -30 },
+    { title: 'Pihaparkki', text: 'Joku maksoi siitä, että sai jättää autonsa sun pihaan festareiden ajaksi.', cash: 45 },
+    { title: 'Vielä yks jakso', text: 'Nukahdit puhelin kädessä ja tilasit vahingossa koko kauden.', cash: -25 },
+    krouvi,
   ],
 };
 

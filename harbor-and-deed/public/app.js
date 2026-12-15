@@ -1,7 +1,7 @@
 import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR } from './invite.js?v=1.7.0';
-import { decksFor } from './cards.js?v=1.7.0';
-import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.7.0';
+import { decksFor } from './cards.js?v=1.8.0';
+import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.8.0';
 import { boardFor, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.4.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.4.0';
 
@@ -360,7 +360,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.7.1');
+  url.searchParams.set('v', '1.8.0');
   url.searchParams.set('room', code);
   if (activeOptions().privateRoom && game.inviteKey) url.searchParams.set('invite', game.inviteKey);
   const link = field('Kutsulinkki', 'invite-link', 'url');
@@ -540,6 +540,7 @@ function renderStage() {
   const support = node('div', 'support-actions');
   const rollAction = byId('roll-action');
   rollAction.replaceChildren();
+  showLandedCard(game?.status === 'playing' && !table.classList.contains('tossing') ? game.card : null);
   if (!game || game.status === 'lobby') rollAction.append(button('Kokeile noppia', previewDice, 'trial-roll'));
   stage.replaceChildren(eyebrow, title, description, primary, support);
 
@@ -644,7 +645,16 @@ function renderStage() {
     return;
   }
 
-  if (game.phase === 'auction') {
+  if (game.phase === 'krouvi') {
+    if (myTurn()) {
+      title.textContent = localGame ? turnPlayer.name + ' valitsee' : 'Annatko 20 €?';
+      description.textContent = current.cash < 20 ? 'Taskussa on alle 20 €.' : localGame ? 'Valitse laudan keskeltä.' : 'Jos aika loppuu, et anna rahaa.';
+      rollAction.append(
+        actionButton('Anna 20 €', 'give20', { style: 'primary', disabled: current.cash < 20 }),
+        actionButton('Älä anna', 'refuse20')
+      );
+    } else description.textContent = turnPlayer.name + ' miettii, antaako 20 €.';
+  } else if (game.phase === 'auction') {
     const auction = game.auction;
     title.textContent = 'Huutokauppa';
     const next = playerFor(auction.bidder);
@@ -689,10 +699,6 @@ function renderStage() {
   } else {
     if (!myTurn()) description.textContent = 'Odotetaan vuoron päättymistä.';
     if (myTurn()) primary.append(actionButton('Päätä vuoro', 'end', { style: 'primary' }));
-  }
-  if (game.card) {
-    const card = drawCard(game.card);
-    timer.after(card);
   }
 }
 
@@ -871,7 +877,7 @@ function renderBoard(previous) {
   const label = values ? 'Nopat ' + values.join(' ja ') : '';
   dice.setAttribute('aria-label', demo ? 'Kokeile noppia' : dice.disabled ? label || 'Nopat' : 'Heitä noppia. ' + label);
   const status = byId('board-status');
-  const statusText = game?.status === 'playing' && !(myTurn() && game.phase === 'roll')
+  const statusText = game?.status === 'playing' && !(myTurn() && ['roll','krouvi'].includes(game.phase))
     ? game.phase === 'auction' ? 'Huutokauppa' : playerFor(game.turn)?.name ?? ''
     : '';
   const activePlayer = playerFor(game?.turn);
@@ -1289,6 +1295,7 @@ byId('rules-button').addEventListener('click', () => {
     ['Heitä ja osta', 'Kierrä lautaa myötäpäivään. LÄHTÖ-ruudun ohittamisesta saat 200 €. Voit ostaa vapaan kohteen tai lähettää sen huutokauppaan. Tuplat antavat uuden heiton. Kolmet tuplat peräkkäin vievät vankilaan.'],
     ['Kerää vuokraa ja rakenna', 'Muiden pelaajien tontilla maksat vuokraa. Koko ryhmän tuplavuokra ja tasainen rakentaminen riippuvat huoneen asetuksista. Neljän talon jälkeen voit rakentaa hotellin.'],
     ['Käy kauppaa ja hanki rahaa', 'Tarjoa rahaa tai tontteja omalla vuorollasi. Rakennukset voi myydä puoleen hintaan. Panttaamalla saat puolet hinnasta, kun panttaus on sallittu huoneessa.'],
+    ['Taimon Krouvi', 'Posti- tai Yllätys-ruudussa sinulta voidaan pyytää 20 €. Jos annat rahat, saat 30 € takaisin jommankumman seuraavan oman vuorosi alussa. Jos kieltäydyt tai aika loppuu, menetät 75 € seuraavan oman vuorosi alussa. Tuplat eivät aikaista tapahtumaa.'],
     ['Voita peli', 'Velka maksetaan automaattisesti, kun rahaa on tarpeeksi. Maksamaton velka voi johtaa konkurssiin. Vuoron eri toiminnoille on 150 sekuntia ja huutokauppavuorolle 30 sekuntia. Viimeinen jäljelle jäänyt voittaa.'],
   ];
   for (const [heading, text] of sections) rules.append(node('h3', '', heading), node('p', '', text));
@@ -1361,6 +1368,14 @@ function setLocal(state) {
 
 // Static previews are separate from the server's shuffled card order.
 const pictures = {
+  miro: 'Oranssitukkainen Miro viiskymppisen kanssa Naantalin rannassa',
+  laptop: 'Rikkinäinen läppäri Naantalin lukion portaissa',
+  found: 'Viidenkympin seteli mukulakivillä',
+  charger: 'Tyhjä akku ja viidenkympin laturi',
+  krouvi: 'Keltapipoinen mies pyytää lainaa Taimon Krouvin edessä',
+  loan: 'Kaksikymppinen vaihtaa omistajaa',
+  repaid: 'Krouvin tuttu tuo kaksikymppisen ja kympin',
+  robbed: 'Tyhjä lompakko ja kaksi karkuun juoksevaa tyyppiä',
   pizza: 'Lokki varastamassa pizzaa rannassa',
   dj: 'Aurinkolasipäinen kissa levysoittimien takana',
   hirvi: 'Hirvi vaahtokylvyssä',
@@ -1392,6 +1407,43 @@ function drawCard(card) {
   return item;
 }
 
+// The illustration stays still. Separate, animated euro notes follow the cash direction.
+function showLandedCard(card) {
+  const box = byId('turn-card');
+  if (!card) {
+    box.hidden = true;
+    box.replaceChildren();
+    box.dataset.key = '';
+    return;
+  }
+  const key = [game.turn,game.round,game.lastRoll?.id,card.image,card.title].join('/');
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.dataset.flow = card.cash > 0 ? 'gain' : card.cash < 0 ? 'loss' : 'story';
+  box.dataset.choice = game.phase === 'krouvi' ? 'yes' : 'no';
+  const face = drawCard(card);
+  const label = node('span','card-source', card.deck === 'krouvi' ? 'Taimon Krouvi' : card.deck === 'post' ? 'Posti' : 'Yllätys');
+  face.prepend(label);
+  if (!card.image) {
+    const stamp = node('div', 'stamp');
+    stamp.innerHTML = icon(card.deck === 'post' ? 'post' : 'event');
+    face.prepend(stamp);
+  }
+  const burst = node('div','money-motion');
+  burst.setAttribute('aria-hidden','true');
+  if (card.cash && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (let i=0; i<5; i++) {
+      const note = node('i','','€');
+      note.style.setProperty('--tilt', (i*23-50)+'deg');
+      note.style.setProperty('--offset', (i*2.7-5.4)+'cqi');
+      note.style.animationDelay = (280 + i*82)+'ms';
+      burst.append(note);
+    }
+  }
+  box.replaceChildren(face,burst);
+  box.hidden = false;
+}
+
 function showDeck(type) {
   const content = openDialog(type === 'event' ? 'Yllätys' : type === 'post' ? 'Posti' : 'Meemikortit');
   const decks = decksFor(activeOptions().map);
@@ -1401,29 +1453,6 @@ function showDeck(type) {
   content.append(node('p','', type ? specialDetails[type] : 'Näitä kortteja voi osua kohdalle Yllätys- ja Posti-ruuduissa.'),list);
 }
 
-function gallery() {
-  const panel = byId('gallery');
-  const heading = node('div', 'panel-heading');
-  heading.append(node('h2','','Meemikortit'), button('Näytä kaikki', () => showDeck(), 'text-button'));
-  const list = node('div','meme-samples');
-  const decks = decksFor('classic');
-  const all = [...decks.event, ...decks.post];
-  const order = ['upi.webp','pantti','dj','lokki.webp','hirvi','pizza'];
-  for (const id of order) {
-    const card = all.find(entry => entry.image === id);
-    const open = button('', () => openDialog(decks.post.includes(card) ? 'Posti' : 'Yllätys').append(drawCard(card)), 'sample');
-    const caption = node('span','sample-label');
-    const text = id === 'lokki.webp' ? 'Sataman lokki' : card.title;
-    const gain = card.cash > 0;
-    caption.append(node('strong','',text), node('b',gain ? 'gain' : 'loss',(gain ? '+' : '')+euro(card.cash)));
-    open.append(picture(card),caption);
-    open.setAttribute('aria-label', text + ' ' + (gain ? '+' : '') + euro(card.cash));
-    list.append(open);
-  }
-  panel.append(heading,list);
-}
-
-gallery();
 if (code) session = load(seatKey(code)) ?? null;
 if (!code && params.has('local') && load(sharedKey,true)) setLocal(load(sharedKey,true));
 else {

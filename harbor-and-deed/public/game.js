@@ -1,6 +1,6 @@
 import { board, boardFor, groups, groupTiles, jailIndex, settings } from './board.js?v=1.4.0';
 import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.4.0';
-import { decksFor } from './cards.js?v=1.7.0';
+import { decksFor } from './cards.js?v=1.8.0';
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -58,7 +58,18 @@ export function validateOptions(input = {}, current = defaultOptions) {
 const tileAt = (game, id) => boardFor(roomOptions(game).map)[id];
 
 function dealDecks(map) {
-  return Object.fromEntries(Object.entries(decksFor(map)).map(([key, cards]) => [key, shuffle(cards.length)]));
+  const orders = {};
+  for (const [key, cards] of Object.entries(decksFor(map))) {
+    const order = shuffle(cards.length);
+    // Let the group encounter a choice early, at a random point in the first six draws.
+    const choice = order.findIndex(i => cards[i].choice === 'krouvi');
+    if (choice >= 6) {
+      const first = randomBelow(6);
+      [order[first], order[choice]] = [order[choice], order[first]];
+    }
+    orders[key] = order;
+  }
+  return orders;
 }
 
 export function makeRoom(code, player, now, options = defaultOptions, inviteKey = null) {
@@ -68,7 +79,7 @@ export function makeRoom(code, player, now, options = defaultOptions, inviteKey 
     deadline: null, purchase: null, auction: null, debt: null, offer: null, card: null,
     assets: {}, log: [], logId: 0, chat: [], chatId: 0, revision: 0, sequence: 0,
     winner: null, updatedAt: now,
-    decks: dealDecks(options.map),
+    decks: dealDecks(options.map), deckEdition: 2,
   };
 }
 
@@ -108,6 +119,8 @@ function advanceTurn(game) {
   game.turn = next.id;
   setPhase(game, 'roll');
   addLog(game, `${next.name} on vuorossa.`);
+  // Advances only on a fresh personal turn. A double is still the same turn.
+  if (next.krouvi && --next.krouvi.turns <= 0) resolveKrouvi(game, next);
 }
 
 function finishLanding(game) {
@@ -158,7 +171,9 @@ function settle(game, player, obligation) {
   } else payBank(game, player, amount);
   addLog(game, `${player.name} maksoi ${money(amount)} (${reason}).`);
   game.debt = null;
-  if (continuation === 'releaseRoll') {
+  if (continuation === 'beforeRoll') {
+    setPhase(game, 'roll');
+  } else if (continuation === 'releaseRoll') {
     player.jail = null;
     setPhase(game, 'roll');
   } else if (continuation === 'releaseMove') {
@@ -186,7 +201,55 @@ function checkDebt(game) {
   if (game.phase === 'debt' && player.cash >= game.debt.amount) settle(game, player, game.debt);
 }
 
+function chooseKrouvi(game, player, give) {
+  requireThat(game.phase === 'krouvi' && !player.krouvi, 'Tämä valinta ei ole enää avoinna.');
+  if (give) {
+    requireThat(player.cash >= 20, 'Tarvitset 20 € käteistä.');
+    // The loan goes to the character, not the bank or the holiday pot.
+    player.cash -= 20;
+    player.krouvi = { gave: true, turns: 1 + randomBelow(2) };
+    game.card = { deck: game.card.deck, title: 'Kaksikymppiä lainaan', cash: -20, image: 'loan',
+      text: '”Luota muhun.” Saat 30 € takaisin jommallakummalla seuraavista vuoroistasi.' };
+    addLog(game, `${player.name} lainasi 20 € Taimon Krouvin edessä.`);
+  } else {
+    player.krouvi = { gave: false, turns: 1 };
+    game.card = { deck: game.card.deck, title: 'Ei heru', image: 'krouvi',
+      text: '”No, nähdään vielä.” Pidit rahat taskussa.' };
+    addLog(game, `${player.name} ei antanut kahtakymppiä.`);
+  }
+  finishLanding(game);
+}
+
+function resolveKrouvi(game, player) {
+  const { gave } = player.krouvi;
+  delete player.krouvi;
+  if (gave) {
+    player.cash += 30;
+    game.card = { deck: 'krouvi', title: 'Se maksoi takas!', image: 'repaid', cash: 30,
+      text: 'Krouvin tuttu piti sanansa. Sait kaksikymppisen ja kympin päälle.' };
+    addLog(game, `${player.name} sai Taimon Krouvilta 30 € takaisin.`);
+  } else {
+    game.card = { deck: 'krouvi', title: 'Niparit rullas sut', image: 'robbed', cash: -75,
+      text: 'Taimon Krouvin porukka tuli taas vastaan. Lompakosta hävisi 75 €.' };
+    addLog(game, `Taimon Krouvin porukka rullasi pelaajan ${player.name}. Menetys 75 €.`);
+    charge(game, player, 75, 'Taimon Krouvi', null, 'beforeRoll');
+  }
+}
+
+function updateDecks(game) {
+  if (game.deckEdition === 2) return;
+  // Preserve the relative order of all old cards in saved 1.7 rooms.
+  for (const [key, cards] of Object.entries(decksFor(roomOptions(game).map))) {
+    const order = game.decks[key];
+    for (let id = 0; id < cards.length; id++) {
+      if (!order.includes(id)) order.splice(randomBelow(order.length+1), 0, id);
+    }
+  }
+  game.deckEdition = 2;
+}
+
 function drawCard(game, player, key, depth) {
+  updateDecks(game);
   const order = game.decks[key];
   const cards = decksFor(roomOptions(game).map)[key];
   let card;
@@ -195,6 +258,7 @@ function drawCard(game, player, key, depth) {
     const index = order.shift();
     order.push(index);
     const candidate = cards[index];
+    if (candidate.choice === 'krouvi' && player.krouvi) continue;
     const owned = candidate.properties?.filter(id => game.assets[id]?.owner === player.id);
     if (owned && !owned.length) continue;
     card = candidate;
@@ -205,6 +269,10 @@ function drawCard(game, player, key, depth) {
   const text = card.text.replace('{property}', property ?? '');
   game.card = { title: card.title, text, deck: key, image: card.image ?? null, cash: card.cash ?? null };
   addLog(game, `${player.name} nosti kortin ”${card.title}”. ${text}`);
+  if (card.choice === 'krouvi') {
+    game.offer = null;
+    return setPhase(game, 'krouvi');
+  }
   if (card.jail) return sendToJail(game, player);
   if (card.pardon) player.pardons++;
   if (card.cash > 0) player.cash += card.cash;
@@ -418,6 +486,7 @@ function bankrupt(game, player) {
   }
   player.cash = 0;
   player.pardons = 0;
+  delete player.krouvi;
   player.bankrupt = true;
   addLog(game, `${player.name} putosi pelistä.`);
   advanceTurn(game);
@@ -497,6 +566,9 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
       return manageAsset(game, player, action.type, action.tileId);
     }
     if (canManage(game.phase) && action.type === 'proposeTrade') return proposeTrade(game, player, action);
+    if (action.type === 'give20' || action.type === 'refuse20') {
+      return chooseKrouvi(game, player, action.type === 'give20');
+    }
     if (action.type === 'roll' && game.phase === 'roll') {
       player.idle = 0;
       return roll(game, player, rollDice);
@@ -545,7 +617,9 @@ export function playBotDecision(game, now) {
   }
   if (!actor?.bot) return false;
   let action;
-  if (game.phase === 'auction') {
+  if (game.phase === 'krouvi') {
+    action = { type: actor.cash >= 20 ? 'give20' : 'refuse20' };
+  } else if (game.phase === 'auction') {
     const amount = game.auction.bid + 10;
     const tile = tileAt(game, game.auction.tile);
     action = { type: amount <= Math.min(actor.cash - 100, tile.price * .8) ? 'bid' : 'passBid', amount };
@@ -573,7 +647,10 @@ export function expireDecision(game, now) {
   game.now = now;
   const player = activePlayer(game);
   try {
-    if (game.phase === 'auction') {
+    if (game.phase === 'krouvi') {
+      addLog(game, `${player.name} ei vastannut ajoissa.`);
+      chooseKrouvi(game, player, false);
+    } else if (game.phase === 'auction') {
       passAuction(game, findPlayer(game, game.auction.bidder));
     } else if (game.phase === 'purchase') {
       startAuction(game, player);

@@ -10,8 +10,8 @@
   <link rel="icon" href="./favicon.ico">
   <link rel="stylesheet" href="./shared/table.css?v=1">
   <script src="./shared/icons.js?v=1"></script>
-  <link rel="stylesheet" href="./style.css?v=1.7.1">
-  <script type="module" src="./app.js?v=1.7.1"></script>
+  <link rel="stylesheet" href="./style.css?v=1.8.0">
+  <script type="module" src="./app.js?v=1.8.0"></script>
 </head>
 <body>
   <main class="shell">
@@ -24,6 +24,7 @@
               <img src="./naantali.webp" srcset="./naantali.webp 1556w, ./naantali-2010.webp 3094w, ./naantali-8k.webp 7680w"
                    sizes="(max-width: 975px) 78vw, (min-width: 3200px) 50vw, 44vw" width="1556" height="1011" fetchpriority="high" alt="">
             </div>
+            <section id="turn-card" aria-label="Nostettu kortti" aria-live="polite" aria-atomic="true" hidden></section>
             <div class="board-turn">
               <div class="roll-area">
                 <button type="button" class="dice" id="dice" disabled aria-label="Noppia ei ole vielä heitetty">
@@ -74,7 +75,6 @@
       </div>
       <aside class="table-sidebar" aria-label="Pelin ohjaimet">
         <section class="panel stage" id="stage"></section>
-        <section class="panel gallery-panel" id="gallery"></section>
         <section class="panel offer-panel" id="offer-panel" hidden></section>
         <section class="panel players-panel" id="players-panel" hidden>
           <div class="panel-heading"><h2><span data-icon="users"></span>Pelaajat</h2><span class="counter" id="player-count"></span></div>
