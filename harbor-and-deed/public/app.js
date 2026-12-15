@@ -1,7 +1,7 @@
-import { startDice } from './dice.js?v=1.6.0';
-import { inviteQR } from './invite.js?v=1.6.0';
-import { decksFor } from './cards.js?v=1.6.0';
-import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.6.0';
+import { startDice } from './dice.js?v=1.7.0';
+import { inviteQR } from './invite.js?v=1.7.0';
+import { decksFor } from './cards.js?v=1.7.0';
+import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.7.0';
 import { boardFor, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.4.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.4.0';
 
@@ -360,7 +360,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.6.0');
+  url.searchParams.set('v', '1.7.0');
   url.searchParams.set('room', code);
   if (activeOptions().privateRoom && game.inviteKey) url.searchParams.set('invite', game.inviteKey);
   const link = field('Kutsulinkki', 'invite-link', 'url');
@@ -559,7 +559,7 @@ function renderStage() {
     }
     const joining = Boolean(code) || manualJoin;
     document.body.classList.toggle('has-invite', Boolean(code));
-    eyebrow.textContent = joining ? 'VERKKOPELI' : `VERKKOPELI  ·  ${defaultOptions.maxPlayers} PAIKKAA`;
+    eyebrow.textContent = joining ? 'VERKKOPELI' : `NAANTALI  /  ${defaultOptions.maxPlayers} PAIKKAA`;
     title.textContent = joining ? 'Liity huoneeseen' : 'Pelaa kavereiden kanssa';
     description.textContent = code ? 'Kutsu on valmiina. Liity yhdellä painalluksella.'
       : joining ? 'Yksityiseen huoneeseen pääset koko kutsulinkillä.' : 'Luo huone ja kutsu mukaan viisi kaveria.';
@@ -638,6 +638,11 @@ function renderStage() {
   timer.hidden = Boolean(localGame);
   description.after(timer);
   clock();
+  // Keep the next action out of the tab order until both dice land.
+  if (table.classList.contains('tossing')) {
+    title.textContent = turnPlayer.name + ' heittää';
+    return;
+  }
 
   if (game.phase === 'auction') {
     const auction = game.auction;
@@ -689,16 +694,14 @@ function renderStage() {
     const card = drawCard(game.card);
     timer.after(card);
   }
-  if (canManage()) {
-    support.append(button('Kauppa', tradeDialog, 'button button-secondary', Boolean(game.offer)));
-  }
 }
 
+const playerColors = ['#76d7e2','#ffc94d','#eb83b4','#b0dc68','#b396ff','#fc8b6a','#69e0b0','#91aeff'];
 const tokenIcons = ['anchor', 'star', 'sail', 'sun', 'gem', 'tower', 'buoy', 'flag'];
 function playerToken(seat, className) {
   const piece = node('span', className);
   piece.innerHTML = icon(tokenIcons[seat]);
-  piece.style.setProperty('--token', tokens[seat].color);
+  piece.style.setProperty('--token', playerColors[seat]);
   piece.setAttribute('aria-hidden', 'true');
   return piece;
 }
@@ -722,6 +725,12 @@ function renderPlayers() {
     dot.title = player.bot ? 'Botti' : online.includes(player.id) ? 'Yhdistetty' : 'Poissa';
     dot.setAttribute('aria-label', dot.title);
     name.append(display, dot);
+    if (game.host === player.id) {
+      const crown = node('span','crown-token');
+      crown.title = 'Huoneen vetäjä';
+      crown.innerHTML = icon('crown');
+      name.append(crown);
+    }
     infoBlock.append(name);
     if (game.status === 'lobby' || player.bankrupt) {
       const details = [player.bankrupt ? 'Pudonnut' : player.bot ? 'Botti' : player.id === game.host ? 'Vetäjä' : ''];
@@ -789,6 +798,7 @@ function buildTiles() {
     const element = button('', () => viewTile(tile.id), `tile ${tileStyle[tile.type] ?? tile.type}${tile.id % 9 === 0 ? ' corner' : ''}`);
     element.style.gridArea = tilePosition(tile.id).join(' / ');
     element.dataset.type = tile.type;
+    element.dataset.edge = ['north','east','south','west'][Math.floor(tile.id / 9)];
     element.dataset.landmark = tileIcon(tile);
     element.lang = 'fi';
     if (tileColor(tile)) element.style.setProperty('--color', tileColor(tile));
@@ -796,7 +806,7 @@ function buildTiles() {
       element.classList.add('hasband');
       element.append(node('span', 'band'));
     }
-    element.insertAdjacentHTML('beforeend', landmark(tile));
+    element.insertAdjacentHTML('beforeend', icon(tileIcon(tile)));
     if (tile.short.split(' ').some(word => word.length >= 10)) element.classList.add('long-label');
     const label = node('span', 'tile-name', tile.short);
     if (tile.name === 'Moomin train') label.lang = 'en';
@@ -838,7 +848,8 @@ function renderBoard(previous) {
     element.classList.toggle('owner', Boolean(owner));
     marker.hidden = !owner;
     if (owner) {
-      marker.style.setProperty('--token', tokens[owner.seat].color);
+      marker.style.setProperty('--token', playerColors[owner.seat]);
+      element.style.setProperty('--owner', playerColors[owner.seat]);
       marker.textContent = asset.mortgaged ? 'M' : asset.level === 5 ? 'H' : asset.level || '•';
     }
     pieces.replaceChildren(...visitors.map(player => {
@@ -856,14 +867,18 @@ function renderBoard(previous) {
   showDice(values ?? demoFaces, rolled);
   showTotal(values, rolled);
   for (const type of deckTypes) byId(`${type}-deck`).classList.toggle('drawn', game?.card?.deck === type);
-  dice.disabled = !(demo || (myTurn() && game.phase === 'roll'));
+  dice.disabled = !(demo || (myTurn() && game.phase === 'roll' && !table.classList.contains('tossing')));
   const label = values ? 'Nopat ' + values.join(' ja ') : '';
   dice.setAttribute('aria-label', demo ? 'Kokeile noppia' : dice.disabled ? label || 'Nopat' : 'Heitä noppia. ' + label);
   const status = byId('board-status');
   const statusText = game?.status === 'playing' && !(myTurn() && game.phase === 'roll')
     ? game.phase === 'auction' ? 'Huutokauppa' : playerFor(game.turn)?.name ?? ''
     : '';
-  if (status.textContent !== statusText) status.textContent = statusText;
+  const activePlayer = playerFor(game?.turn);
+  const labelText = statusText && game.phase !== 'auction' ? statusText + ' on vuorossa' : statusText;
+  status.replaceChildren();
+  if (labelText && activePlayer && game.phase !== 'auction') status.append(playerToken(activePlayer.seat, 'token'));
+  if (labelText) status.append(node('span', '', labelText));
   status.hidden = !statusText;
 }
 
@@ -883,7 +898,7 @@ function renderFeed(element, entries, chat) {
     const row = node('div', 'feed-line');
     row.dataset.id = entry.id;
     if (chat) row.append(node('strong', '', entry.name));
-    row.append(document.createTextNode(chat ? entry.message : entry.text));
+    row.append(document.createTextNode(chat ? entry.message : entry.text.replace(/ heitti [1-6] \+ [1-6] = (\d+)\.$/, ' heitti $1.')));
     element.append(row);
   }
   if (nearBottom || pane.hidden) pane.scrollTop = pane.scrollHeight;
@@ -1238,9 +1253,17 @@ function tradeDialog() {
 function renderOffer() {
   const panel = byId('offer-panel');
   const offer = game?.offer;
-  panel.hidden = !offer;
+  panel.hidden = game?.status !== 'playing';
   panel.replaceChildren();
-  if (!offer) return;
+  if (panel.hidden) return;
+  if (!offer) {
+    const row = node('div', 'panel-heading');
+    const create = button('Tee tarjous', tradeDialog, 'button button-primary', !canManage() || table.classList.contains('tossing'));
+    create.insertAdjacentHTML('afterbegin', icon('plus'));
+    row.append(node('h2', '', 'Kaupat'), create);
+    panel.append(row, node('p', '', canManage() ? 'Voit vaihtaa rahaa ja kohteita toisen pelaajan kanssa.' : 'Voit tehdä tarjouksen omalla vuorollasi.'));
+    return;
+  }
   const from = playerFor(offer.from);
   const to = playerFor(offer.to);
   const describe = ({ cash, deeds }) => [cash ? euro(cash) : '', ...deeds.map(id => board[id].name + (game.assets[id]?.mortgaged ? ' (pantattu)' : ''))].filter(Boolean).join(', ') || 'Ei rahaa tai omistuksia';
@@ -1276,12 +1299,19 @@ let settleTimer = 0;
 function showTotal(values, toss) {
   const total = byId('roll-total');
   total.hidden = !values;
-  if (values) total.textContent = values[0] === values[1] ? 'Tuplat · ' + 2*values[0] : values[0]+' + '+values[1]+' = '+(values[0]+values[1]);
+  total.textContent = values ? String(values[0]+values[1]) : '';
   if (!values || toss) {
     clearTimeout(settleTimer);
     const moving = toss && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     table.classList.toggle('tossing', Boolean(moving));
-    if (moving) settleTimer = setTimeout(() => table.classList.remove('tossing'), 825);
+    if (moving) settleTimer = setTimeout(() => {
+      table.classList.remove('tossing');
+      if (game?.status === 'playing') {
+        renderBoard();
+        renderStage();
+        renderOffer();
+      }
+    }, 825);
   }
 }
 
@@ -1331,7 +1361,7 @@ function setLocal(state) {
 
 // Static previews are separate from the server's shuffled card order.
 const pictures = {
-  pantti: 'Pesukarhu palauttamassa pullovuorta',
+  pantti: 'Pesukarhu palauttamassa Juspen seltseritölkkejä',
   pizza: 'Lokki varastamassa pizzaa rannassa',
   dj: 'Aurinkolasipäinen kissa levysoittimien takana',
   hirvi: 'Hirvi vaahtokylvyssä',
@@ -1350,6 +1380,8 @@ function picture(card) {
   return image;
 }
 function drawCard(card) {
+  // Refresh previously saved cards without changing their monetary result.
+  if (card.image === 'pantti') card = decksFor(activeOptions().map).post.find(entry => entry.image === 'pantti');
   const item = node('article','card-drawn');
   const heading = node('div','meme-heading');
   heading.append(node('strong','',card.title));
@@ -1371,36 +1403,24 @@ function showDeck(type) {
 
 function gallery() {
   const panel = byId('gallery');
-  const browse = button('',() => showDeck(), 'gallery-link');
-  const sample = decksFor('classic').event.find(c => c.image === 'upi.webp');
-  const intro = node('div');
-  intro.append(node('small','','MEEMIKORTIT'),node('strong','',sample.title),node('span','gain','+50 €'));
-  browse.append(picture(sample),intro);
-  browse.insertAdjacentHTML('beforeend',icon('chevron'));
-  browse.setAttribute('aria-label', 'Selaa meemikortteja · Upi otti juoksut +50 €');
-  panel.append(browse);
-}
-
-function landmark(tile) {
-  const kind = tileIcon(tile);
-  const house = ['home','houses','apartments','market','manor','school','cafe'].includes(kind);
-  if (!house) return icon(kind);
-  const roof = tile.id === 34 ? '#709aff' : tile.id === 16 ? '#ff8b38' : 'var(--color)';
-  const tall = kind === 'apartments' || kind === 'manor';
-  const shop = kind === 'market' || kind === 'cafe';
-  const trees = '<path fill="#19626a" d="M1 30l5-10H4l4-9 5 10h-2l5 9zm35 1 4-8h-2l4-9 4 9h-2l4 8z"/><path fill="#63c897" d="M2 28l5-10H5l3-7v17zm34 2 6-16v16z"/>';
-  return `<svg class="symbol miniature" viewBox="0 0 48 36" aria-hidden="true">
-    <ellipse cx="24" cy="31" rx="23" ry="3" fill="#08192a" opacity=".65"/>${trees}
-    <path d="M10 15l9-10 9 10v16H10z" fill="#ffefbe"/>
-    <path d="M28 15h11v15l-11 1z" fill="#bd896d"/>
-    <path d="M31 4h4v11h-4z" fill="#ffd49a"/>
-    <path d="M7 16 19 2l12 14h-5l-7-8-7 8Z" fill="${roof}"/>
-    <path d="M19 2h12l11 13-11 1Z" fill="${roof}"/><path d="M19 2h12l11 13-11 1Z" opacity=".28" fill="#100f38"/>
-    <path d="M12 19h4v5h-4zm10 0h4v5h-4zm-5 4h4v8h-4zm15-5h4v6h-4z" fill="#304864"/>
-    <path d="M17 13h4v4h-4zM13 20h2v3h-2zm10 0h2v3h-2zm10-1h2v4h-2z" fill="#ffb332"/>
-    ${tall ? '<path d="M14 15h10M10 26h6m6 0h6M10 29h6m6 0h6" stroke="#af7940" stroke-width="1.5"/>' : ''}
-    ${shop ? '<path d="M9 17h20l-1 5H8z" fill="#ff6862"/><path stroke="#fff1dd" stroke-width="3" d="M13 17l-1 5m7-5-1 5m7-5-1 5"/>' : ''}
-  </svg>`;
+  const heading = node('div', 'panel-heading');
+  heading.append(node('h2','','Meemikortit'), button('Näytä kaikki', () => showDeck(), 'text-button'));
+  const list = node('div','meme-samples');
+  const decks = decksFor('classic');
+  const all = [...decks.event, ...decks.post];
+  const order = ['upi.webp','pantti','dj','lokki.webp','hirvi','pizza'];
+  for (const id of order) {
+    const card = all.find(entry => entry.image === id);
+    const open = button('', () => openDialog(card.title).append(drawCard(card)), 'sample');
+    const caption = node('span','sample-label');
+    const text = id === 'lokki.webp' ? 'Sataman lokki' : card.title;
+    const gain = card.cash > 0;
+    caption.append(node('strong','',text), node('b',gain ? 'gain' : 'loss',(gain ? '+' : '')+euro(card.cash)));
+    open.append(picture(card),caption);
+    open.setAttribute('aria-label', text + ' ' + (gain ? '+' : '') + euro(card.cash));
+    list.append(open);
+  }
+  panel.append(heading,list);
 }
 
 gallery();

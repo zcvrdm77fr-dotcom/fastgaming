@@ -4,37 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#091d2b">
+  <meta name="theme-color" content="#151222">
   <meta name="description" content="Naantali-aiheinen kiinteistöpeli 2–8 pelaajalle.">
   <title>Harbor &amp; Deed · Naantali</title>
-  <link rel="preload" href="./satama.webp" as="image">
   <link rel="icon" href="./favicon.ico">
   <link rel="stylesheet" href="./shared/table.css?v=1">
   <script src="./shared/icons.js?v=1"></script>
-  <link rel="stylesheet" href="./style.css?v=1.6.0">
-  <script type="module" src="./app.js?v=1.6.0"></script>
+  <link rel="stylesheet" href="./style.css?v=1.7.0">
+  <script type="module" src="./app.js?v=1.7.0"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <h1 class="brand"><span class="logo" data-icon="anchor"></span>Harbor &amp; Deed</h1>
-      <div class="head-actions">
-        <span id="connection" class="connection" hidden><i aria-hidden="true"></i><span id="connection-label"></span></span>
-        <button id="directory-button" class="button button-outline" type="button" aria-label="Laudan ruudut" title="Laudan ruudut"><span data-icon="grid"></span><span>Laudan ruudut</span></button>
-        <button id="rules-button" class="button button-outline" type="button" aria-label="Pelisäännöt" title="Pelisäännöt"><span data-icon="book"></span><span>Pelisäännöt</span></button>
-        <button id="zoom" class="button button-outline" type="button" aria-label="Suurenna lautaa" title="Suurenna lautaa" aria-pressed="false"><span data-icon="zoom"></span></button>
-        <button id="fullscreen" class="button button-outline" type="button" aria-label="Koko näyttö" title="Koko näyttö" aria-pressed="false" hidden><span data-icon="expand"></span></button>
-      </div>
-    </div>
-  </header>
   <main class="shell">
     <div class="table-layout">
+      <div class="board-wrap">
       <section class="board-column" aria-label="Pelilauta">
         <div class="board" id="board">
           <div class="board-center">
-            <div class="skyline" aria-hidden="true"><div class="city">Naantali</div><div class="glints"></div></div>
+            <div class="skyline" aria-hidden="true">
+              <img src="./naantali.webp" srcset="./naantali.webp 1556w, ./naantali-2010.webp 3094w, ./naantali-8k.webp 7680w"
+                   sizes="(max-width: 975px) 78vw, (min-width: 3200px) 50vw, 44vw" width="1556" height="1011" fetchpriority="high" alt="">
+            </div>
             <div class="board-turn">
-              <button type="button" class="deck" id="event-deck"><span data-icon="event"></span><strong></strong></button>
               <div class="roll-area">
                 <button type="button" class="dice" id="dice" disabled aria-label="Noppia ei ole vielä heitetty">
                   <canvas id="dice-canvas" aria-hidden="true"></canvas>
@@ -43,7 +33,6 @@
                 <p id="board-status" class="board-status" aria-live="polite" hidden></p>
                 <div id="roll-action"></div>
               </div>
-              <button type="button" class="deck" id="post-deck"><span data-icon="post"></span><strong></strong></button>
             </div>
             <details class="harbor-panel" id="room-feed" open hidden>
               <summary class="feed-summary"><span data-icon="history"></span>Tapahtumat ja chat <span class="unread" id="feed-unread" hidden></span><span data-icon="chevron"></span></summary>
@@ -68,6 +57,21 @@
           </div>
         </div>
       </section>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand"><span class="logo" data-icon="anchor"></span>Harbor <span>&amp; Deed</span><small>Naantali</small></h1>
+      <div class="head-actions">
+        <span id="connection" class="connection" hidden><i aria-hidden="true"></i><span id="connection-label"></span></span>
+        <button type="button" class="button button-outline deck-link" title="Yllätys" id="event-deck"><span data-icon="event"></span><strong></strong></button>
+        <button type="button" class="button button-outline deck-link" title="Posti" id="post-deck"><span data-icon="post"></span><strong></strong></button>
+        <button id="directory-button" class="button button-outline" type="button" aria-label="Laudan ruudut" title="Laudan ruudut"><span data-icon="grid"></span><span>Laudan ruudut</span></button>
+        <button id="rules-button" class="button button-outline" type="button" aria-label="Pelisäännöt" title="Pelisäännöt"><span data-icon="book"></span><span>Pelisäännöt</span></button>
+        <button id="zoom" class="button button-outline" type="button" aria-label="Suurenna lautaa" title="Suurenna lautaa" aria-pressed="false"><span data-icon="zoom"></span></button>
+        <button id="fullscreen" class="button button-outline" type="button" aria-label="Koko näyttö" title="Koko näyttö" aria-pressed="false" hidden><span data-icon="expand"></span></button>
+      </div>
+    </div>
+  </header>
+      </div>
       <aside class="table-sidebar" aria-label="Pelin ohjaimet">
         <section class="panel stage" id="stage"></section>
         <section class="panel gallery-panel" id="gallery"></section>
@@ -77,7 +81,7 @@
           <div id="players" class="players"></div>
         </section>
         <section class="panel owned-panel" aria-labelledby="owned-title">
-          <div class="panel-heading"><h2 id="owned-title"><span data-icon="houses"></span>Omat omistukset</h2><span class="counter" id="owned-count">0</span></div>
+          <div class="panel-heading"><h2 id="owned-title"><span data-icon="houses"></span>Omat kohteet</h2><span class="counter" id="owned-count">0</span></div>
           <div id="owned-deeds" class="owned-deeds"></div>
         </section>
       </aside>

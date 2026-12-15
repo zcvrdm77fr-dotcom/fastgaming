@@ -1,6 +1,6 @@
 import { board, boardFor, groups, groupTiles, jailIndex, settings } from './board.js?v=1.4.0';
 import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.4.0';
-import { decksFor } from './cards.js?v=1.6.0';
+import { decksFor } from './cards.js?v=1.7.0';
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -254,7 +254,7 @@ function roll(game, player, rollDice) {
   game.lastRoll = { id: (game.lastRoll?.id ?? 0) + 1, player: player.id, faces: game.dice.slice() };
   const isDouble = first === second;
   const total = first + second;
-  addLog(game, `${player.name} heitti ${first} + ${second} = ${total}.`);
+  addLog(game, `${player.name} heitti ${total}.`);
   if (player.jail !== null) {
     if (isDouble) {
       player.jail = null;

@@ -29,7 +29,7 @@ export const decks = {
     { title: 'Vierasvenesataman hyvitys', text: 'Saat Naantalin vierasvenesataman venepaikasta 90 € takaisin.', cash: 90 },
     { title: 'Vara-avain Naantalin satamasta', text: 'Naantalin sataman postista löytyi vara-avain. Säilytä kortti ja käytä se vapautuaksesi vankilasta.', pardon: true },
     { title: 'Myrsky Naantalin rannassa', text: 'Maksa 65 € myrskyn jälkien siivoamiseen Naantalin rannassa.', cash: -65 },
-    { title: 'Panttimiljonääri', text: 'Pesukarhu palautti Jusan viikonlopun pullot ja jätti kuitin sinulle. Saat 45 €.', cash: 45, image: 'pantti' },
+    { title: 'Juspen seltserit 😂😂', text: 'Juspe sanoi ottaneensa pari. Pesukarhu palautti tölkit ja toi sulle 45 € pantteja.', cash: 45, image: 'pantti' },
     { title: 'Lokin kotiinkuljetus', text: 'Tilasit kolme pizzaa rantaan. Lokki kuittasi tilauksen toimitetuksi. Maksat 45 €.', cash: -45, image: 'pizza' },
   ],
 };
