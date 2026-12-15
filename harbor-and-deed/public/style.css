@@ -349,61 +349,76 @@ body {background:var(--bg)}
 .head-actions .symbol {width:19px;height:19px}
 @media(min-width:976px) {.board-wrap {position:sticky;top:clamp(12px,1.35vw,25px)}}
 
-/* One reading direction all the way around the board. The two text tracks
-   have independent widths and the photo stays upright under the pieces. */
+/* Every edge is read from the same seat. Landscape photos never rotate.
+   The short side cells float the price above the picture, leaving a full
+   line (two for longer names) for the caption below it. */
 .board {grid-template:1.45fr repeat(9,minmax(0,1fr)) 1.45fr / 1.45fr repeat(9,minmax(0,1fr)) 1.45fr;gap:.22%}
 .board .board-center {grid-area:2/2/11/11}
 .board .tile {
   --tint:var(--color,#a9a0d7);position:relative;isolation:isolate;overflow:hidden;
-  min-width:0;padding:0;gap:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
-  grid-template-rows:minmax(0,1fr);align-items:center;justify-items:center;
-  border-radius:.64cqi;background:color-mix(in srgb,var(--tint) 20%,#231e39);
+  min-width:0;padding:0 0 .45cqi;gap:0;display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:5.15cqi minmax(0,1fr) 2.2cqi;align-items:center;justify-items:center;
+  border-radius:.66cqi;background:color-mix(in srgb,var(--tint) 14%,#201d34);
   color:#fff;box-shadow:none
 }
 .board .tile::after {
   content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
-  box-shadow:inset 0 0 0 .11cqi #ffffff22,inset 0 -.36cqi var(--tint)
+  box-shadow:inset 0 0 0 .1cqi #ffffff17,inset 0 -.36cqi var(--tint)
 }
 .board .tile.event {--color:#fd8aba;background:#402744}
 .board .tile.post {--color:#ffc053;background:#43313d}
 .board .tile.start {--color:#8defbf;background:#224244}
 .board .tile.gojail,.board .tile.jail,.board .tile.rest {background:#332c50}
-.board .tile .tile-photo {position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
-.board .tile.photographic::before {
-  content:"";position:absolute;inset:0;z-index:-1;
-  background:linear-gradient(90deg, #0d0a1cf7 0%, #100c21c7 22%, #19112833 62%, #18102633)
+.board .tile .tile-photo {
+  grid-area:1/1;width:100%;height:100%;display:block;object-fit:cover;object-position:50% 50%;
+  border-radius:.55cqi .55cqi 0 0;align-self:stretch
 }
-.board .tile.photographic:has(.tile-name.multiline)::before {
-  background:linear-gradient(90deg,#0d0a1cf7 0%,#110f23c4 41%,#13102022 78%)
-}
-.board .tile>.symbol {grid-area:1/2;width:3.2cqi;height:3.2cqi;max-width:92%;stroke-width:2}
+.board .tile>.symbol {grid-area:1/1;width:3.3cqi;height:3.3cqi;max-height:90%;stroke-width:2}
 .board .tile:is(.event,.post,.corner)>.symbol {width:4cqi;height:4cqi}
 .board .tile.event>.symbol {stroke-width:3.5}
 .board .tile .tile-name,.board .tile .price {
-  writing-mode:vertical-rl;transform:rotate(180deg);white-space:pre;line-height:1.04;
-  font-variant-numeric:tabular-nums;letter-spacing:-.02em;overflow-wrap:normal;hyphens:none;max-width:none;
+  writing-mode:horizontal-tb;white-space:pre;line-height:1.06;font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em;overflow-wrap:normal;hyphens:none;max-width:none;width:max-content
 }
 .board .tile .tile-name {
-  grid-area:1/1; margin:0 .32cqi 0 .56cqi;font-size:1.64cqi;font-weight:720;
-  text-shadow:0 .12cqi .3cqi #0e091a,0 0 .3cqi #0e091a;
+  grid-area:2/1;text-align:center;font-size:1.61cqi;font-weight:690;
+  text-shadow:0 .09cqi .2cqi #0e091a
 }
 .board .tile .price {
-  grid-area:1/3;font-size:1.36cqi;line-height:1.05;font-weight:720;
-  background:#131026d9;color:#fff;border-radius:.42cqi;margin-right:.35cqi;padding:.47cqi .24cqi;
+  grid-area:3/1;font-size:1.44cqi;line-height:1.05;font-weight:690;letter-spacing:0;
+  color:color-mix(in srgb,var(--tint) 68%,white);padding:0 0 .35cqi
 }
-.board .tile:is(.event,.post,.corner) .tile-name {font-size:1.82cqi}
+.board .tile:not(:has(.price)) {grid-template-rows:minmax(0,1fr) 3.55cqi}
+.board .tile:not(:has(.price)) .tile-name {align-self:start;margin-top:.25cqi}
+.board .tile:is(.event,.post,.corner) .tile-name {font-size:1.7cqi}
+.board .tile.corner.photographic {grid-template-rows:7.8cqi minmax(0,1fr)}
+.board .tile.corner.photographic .tile-name {align-self:center;margin:0}
+.board .tile:is([data-edge=east],[data-edge=west]):not(.corner) {grid-template-rows:minmax(0,1fr) 2.85cqi}
+.board .tile:is([data-edge=east],[data-edge=west]):not(.corner):has(.multiline) {grid-template-rows:minmax(0,1fr) 3.4cqi}
+.board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-name {margin:0;align-self:center}
+.board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-name.multiline {font-size:1.47cqi}
+.board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .price {
+  grid-area:1/1;align-self:start;justify-self:start;margin:.28cqi;padding:.23cqi .44cqi .28cqi;
+  color:white;background:#141124e8;border-radius:.39cqi;font-size:1.31cqi
+}
+.board .tile:is([data-edge=east],[data-edge=west]):not(.corner):has(.price)>.symbol {margin-left:3cqi}
 .board .tile.owner::after {box-shadow:inset 0 0 0 .4cqi var(--owner)}
 .board .tile.active-tile {outline:.4cqi solid #fff;outline-offset:-.38cqi;z-index:1}
 .board .tile .ownership {right:.4cqi;top:.3cqi;z-index:2;display:grid;place-items:center;
   width:1.85cqi;font-size:1.2cqi;line-height:1;color:#171428;border-color:#1b172b;font-weight:800}
-.board .tile .tile-tokens {grid-area:1/2;position:relative;width:100%;max-height:90%;z-index:1;align-self:center;gap:.04cqi}
-.board .tile .tile-tokens.crowded {display:flex;flex-flow:row wrap}
-.board .tile .tile-tokens .token {width:1.72cqi;height:1.72cqi;box-shadow:0 0 .25cqi .11cqi #141222b0}
+.board .tile .tile-tokens {grid-area:1/1;position:relative;width:100%;max-height:100%;z-index:1;align-self:center;gap:.08cqi}
+.board .tile .tile-tokens.crowded {display:flex;flex-flow:row wrap;max-width:7.1cqi}
+.board .tile .tile-tokens .token {width:1.66cqi;height:1.66cqi;box-shadow:0 0 .25cqi .11cqi #141222b0}
 .board .tile .tile-tokens .token:only-child {width:3.15cqi;height:3.15cqi}
 .board .tile.occupied>.symbol {display:none}
-.board .tile.occupied:has(.crowded) .price {visibility:hidden}
-.board .tile .tile-tokens.crowded {grid-column:2/4;max-width:5.4cqi}
+.board .tile.occupied:is([data-edge=east],[data-edge=west]):not(.corner) .tile-tokens {margin-left:3.5cqi;max-width:5.4cqi}
+.board .tile.occupied:is([data-edge=east],[data-edge=west]):not(.corner) .tile-tokens.crowded {max-width:7cqi;margin-left:2cqi}
+.board .tile.occupied:is([data-edge=east],[data-edge=west]):not(.corner):has(.crowded) .price {visibility:hidden}
 .board .tile.occupied:has(.crowded) .ownership {top:.13cqi;right:.1cqi;width:1.45cqi;font-size:1cqi}
+.board .tile.occupied.owner:has(.crowded) .tile-tokens {transform:translateY(.42cqi)}
+.board .tile[data-landmark=cafe] .tile-photo {object-position:50% 29%}
+.board .tile[data-landmark=sun] .tile-photo {object-position:50% 40%}
+.board .tile[data-landmark=home] .tile-photo {object-position:50% 57%}
 .board .token,.player-icon {background:var(--token);color:#211a34;border:0;box-shadow:none}
 .board .token .symbol {width:72%;height:72%;stroke-width:2.35}
 .board .token:only-child {width:3.3cqi}
@@ -825,15 +840,11 @@ dialog:has(.place-gallery.expanded) {width:min(96vw,1080px)}
 
 .board-center #roll-action .quick-bids .button {white-space:nowrap;max-width:100%}
 .board-center #roll-action.auction-sheet {max-height:48cqi;overflow:auto;overscroll-behavior:contain}
-.board .tile .tile-name {padding-bottom:.07em}
 .board-center .turn-space {overflow:auto;overscroll-behavior:contain}
 .board-center .turn-space .board-turn {margin-top:auto}
 .board-center:has(.harbor-panel[hidden]) .turn-space .board-turn,
 .board[data-decision=auction] .turn-space .board-turn {margin-top:0}
 .board-center .turn-space #turn-card:not([hidden]) {flex-shrink:0;min-height:17cqi}
-.board .tile:is([data-edge=east],[data-edge=west]) .tile-tokens:not(.crowded) {max-width:4cqi}
-.board .tile[data-landmark=train] img {object-position:32% center}
-.board .tile[data-landmark=cafe] img {object-position:56% center}
 .board-center #roll-action .field-error:not(:empty) {overflow-wrap:anywhere}
 @media(max-width:660px) {
   .board-center:has(.chat-open[open]) #roll-action.auction-sheet {max-height:44cqi}

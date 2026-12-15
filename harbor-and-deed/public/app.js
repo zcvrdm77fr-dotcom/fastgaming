@@ -386,7 +386,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.11.0');
+  url.searchParams.set('v', '1.11.1');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -838,10 +838,10 @@ const deckTypes = ['post', 'event'];
 
 const wellnessRule = 'Naantalin kylpylä, Target Gym ja Olefit muodostavat kolmikon. Kun omistat kaikki kolme, saat 250 € jokaisesta vastustajan käynnistä missä tahansa niistä. Pantattu kohde ei kerää vuokraa.';
 const shortLabels = {
-  4:'Satama-\nmaksu', 5:'Föli 6 & 7', 6:'Naantalin\nlukio', 7:'Jusan talo', 13:'Ukko Pekka',
-  14:'s/s\nUkkopekka', 16:'Pasin talo', 18:'Muumi-\nmaailma', 19:'Trappi',
-  21:'Pizzeria\n450', 25:'Kultarannan\npuutarha', 27:'Mene\nvankilaan', 29:'Naantalin\nEnergia',
-  30:'Luonnonmaan\nsilta', 32:'Presidentin\nkesäasunto', 34:'Rompan talo', 38:'Naantalin\nkylpylä',
+  4:'Satamamaksu', 5:'Föli 6 & 7', 6:'Naantalin\nlukio', 7:'Jusan\ntalo',
+  14:'s/s Ukkopekka', 18:'Muumimaailma', 19:'Trappi', 21:'Pizzeria\n450',
+  25:'Kultarannan\npuutarha', 27:'Mene vankilaan', 29:'Naantalin\nEnergia',
+  30:'Luonnonmaan\nsilta', 32:'Presidentin\nkesäasunto', 36:'Target\nGym', 38:'Naantalin\nkylpylä',
 };
 const places = {
   1:'ruona', 3:'karvetti', 6:'lukio', 13:'ukko-pekka', 14:'ukkopekka', 15:'soininen',
@@ -960,9 +960,9 @@ function fitLabels() {
   const tiles = tileElements;
   for (const {label} of tiles) label.style.removeProperty('font-size');
   const metrics = tiles.map(({element,label}) => {
-    const height = label.getBoundingClientRect().height;
-    const available = element.getBoundingClientRect().height * .89;
-    return height > available ? parseFloat(getComputedStyle(label).fontSize) * available / height : 0;
+    const width = label.getBoundingClientRect().width;
+    const available = element.getBoundingClientRect().width * .925;
+    return width > available ? parseFloat(getComputedStyle(label).fontSize) * available / width : 0;
   });
   tiles.forEach(({label},i) => { if (metrics[i]) label.style.fontSize = metrics[i] + 'px'; });
 }
