@@ -1,6 +1,6 @@
 import { board, boardFor, groups, groupTiles, jailIndex, settings } from './board.js?v=1.4.0';
 import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.4.0';
-import { decksFor } from './cards.js?v=1.4.0';
+import { decksFor } from './cards.js?v=1.6.0';
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -75,7 +75,7 @@ export function makeRoom(code, player, now, options = defaultOptions, inviteKey 
 const findPlayer = (game, id) => game.players.find(player => player.id === id);
 const activePlayer = game => findPlayer(game, game.turn);
 const activePlayers = game => game.players.filter(player => !player.bankrupt);
-const money = amount => `€${amount.toLocaleString('en-IE')}`;
+const money = amount => `${amount.toLocaleString('fi-FI')} €`;
 const owns = (game, tile, player) => game.assets[tile.id]?.owner === player.id;
 
 function setPhase(game, phase, seconds = settings.turnSeconds) {
@@ -99,7 +99,7 @@ function advanceTurn(game) {
     game.turn = null;
     game.deadline = null;
     game.winner = live[0]?.id ?? null;
-    if (live[0]) addLog(game, `${live[0].name} wins Harbor & Deed!`);
+    if (live[0]) addLog(game, `${live[0].name} voitti pelin!`);
     return;
   }
   const index = game.players.findIndex(player => player.id === game.turn);
@@ -107,7 +107,7 @@ function advanceTurn(game) {
   if (next === live[0]) game.round++;
   game.turn = next.id;
   setPhase(game, 'roll');
-  addLog(game, `${next.name} is up.`);
+  addLog(game, `${next.name} on vuorossa.`);
 }
 
 function finishLanding(game) {
@@ -156,7 +156,7 @@ function settle(game, player, obligation) {
     player.cash -= amount;
     findPlayer(game, creditor).cash += amount;
   } else payBank(game, player, amount);
-  addLog(game, `${player.name} paid ${money(amount)} for ${reason}.`);
+  addLog(game, `${player.name} maksoi ${money(amount)} (${reason}).`);
   game.debt = null;
   if (continuation === 'releaseRoll') {
     player.jail = null;
@@ -177,7 +177,7 @@ function charge(game, player, amount, reason, creditor = null, continuation = 'l
   } else {
     game.debt = obligation;
     setPhase(game, 'debt');
-    addLog(game, `${player.name} owes ${money(amount)} for ${reason}.`);
+    addLog(game, `${player.name} jäi velkaa ${money(amount)} (${reason}).`);
   }
 }
 
@@ -203,7 +203,7 @@ function drawCard(game, player, key, depth) {
   }
   if (!card) return finishLanding(game);
   const text = card.text.replace('{property}', property ?? '');
-  game.card = { title: card.title, text, deck: key, image: card.image ?? null };
+  game.card = { title: card.title, text, deck: key, image: card.image ?? null, cash: card.cash ?? null };
   addLog(game, `${player.name} nosti kortin ”${card.title}”. ${text}`);
   if (card.jail) return sendToJail(game, player);
   if (card.pardon) player.pardons++;
@@ -224,7 +224,7 @@ function drawCard(game, player, key, depth) {
 
 function land(game, player, depth = 0) {
   const tile = tileAt(game, player.position);
-  addLog(game, `${player.name} landed on ${tile.name}.`);
+  addLog(game, `${player.name} saapui ruutuun ${tile.name}.`);
   if (tile.type === 'goToJail') return sendToJail(game, player);
   if (tile.type === 'rest' && roomOptions(game).vacationCash && game.vacationPot > 0) {
     player.cash += game.vacationPot;
@@ -240,7 +240,7 @@ function land(game, player, depth = 0) {
       return setPhase(game, 'purchase');
     }
     const rent = asset.owner === player.id ? 0 : rentFor(game, tile, game.dice[0] + game.dice[1]);
-    if (rent) return charge(game, player, rent, `rent at ${tile.name}`, asset.owner);
+    if (rent) return charge(game, player, rent, `vuokra · ${tile.name}`, asset.owner);
   }
   finishLanding(game);
 }
@@ -249,9 +249,12 @@ function roll(game, player, rollDice) {
   game.card = null;
   game.dice = rollDice();
   const [first, second] = game.dice;
+  // Keep the newest throw even after the turn ends, so a client that missed
+  // a snapshot can animate it once. Chat and purchases never change this ID.
+  game.lastRoll = { id: (game.lastRoll?.id ?? 0) + 1, player: player.id, faces: game.dice.slice() };
   const isDouble = first === second;
   const total = first + second;
-  addLog(game, `${player.name} rolled ${first} + ${second}.`);
+  addLog(game, `${player.name} heitti ${first} + ${second} = ${total}.`);
   if (player.jail !== null) {
     if (isDouble) {
       player.jail = null;
@@ -273,7 +276,7 @@ function roll(game, player, rollDice) {
 function awardDeed(game, player, tileId, price) {
   payBank(game, player, price);
   game.assets[tileId] = { owner: player.id, level: 0, mortgaged: false };
-  addLog(game, `${player.name} bought ${tileAt(game, tileId).name} for ${money(price)}.`);
+  addLog(game, `${player.name} osti kohteen ${tileAt(game, tileId).name} hintaan ${money(price)}.`);
 }
 
 function advanceAuction(game) {
@@ -281,7 +284,7 @@ function advanceAuction(game) {
   const challengers = auction.bidders.filter(id => id !== auction.leader);
   if (!challengers.length) {
     if (auction.leader) awardDeed(game, findPlayer(game, auction.leader), auction.tile, auction.bid);
-    else addLog(game, `${tileAt(game, auction.tile).name} received no bids.`);
+    else addLog(game, `${tileAt(game, auction.tile).name} jäi ilman tarjouksia.`);
     game.auction = null;
     return finishLanding(game);
   }
@@ -297,13 +300,13 @@ function startAuction(game, player) {
   if (!roomOptions(game).auctions) return finishLanding(game);
   game.offer = null;
   game.auction = { tile, bid: 0, leader: null, bidder: player.id, bidders: activePlayers(game).map(member => member.id) };
-  addLog(game, `${tileAt(game, tile).name} is up for auction.`);
+  addLog(game, `${tileAt(game, tile).name} on huutokaupassa.`);
   advanceAuction(game);
 }
 
 function passAuction(game, player) {
   game.auction.bidders = game.auction.bidders.filter(id => id !== player.id);
-  addLog(game, `${player.name} passed in the auction.`);
+  addLog(game, `${player.name} vetäytyi huutokaupasta.`);
   advanceAuction(game);
 }
 
@@ -368,7 +371,7 @@ function proposeTrade(game, player, action) {
   const take = tradeSide(game, target, action.takeCash, action.takeDeeds);
   requireThat(give.cash || take.cash || give.deeds.length || take.deeds.length, 'Include cash or at least one deed.');
   game.offer = { id: crypto.randomUUID(), from: player.id, to: target.id, give, take };
-  addLog(game, `${player.name} proposed a trade to ${target.name}.`);
+  addLog(game, `${player.name} teki tarjouksen pelaajalle ${target.name}.`);
 }
 
 function finishTrade(game, player, action) {
@@ -378,7 +381,7 @@ function finishTrade(game, player, action) {
   const to = findPlayer(game, offer.to);
   if (action.type === 'cancelTrade') {
     requireThat(player === from, 'Only the sender can withdraw this offer.', 403);
-    addLog(game, `${from.name} withdrew the trade offer.`);
+    addLog(game, `${from.name} perui tarjouksen.`);
   } else {
     requireThat(player === to, 'Only the recipient can answer this offer.', 403);
     if (action.type === 'acceptTrade') {
@@ -388,9 +391,9 @@ function finishTrade(game, player, action) {
       to.cash += give.cash - take.cash;
       for (const id of give.deeds) game.assets[id].owner = to.id;
       for (const id of take.deeds) game.assets[id].owner = from.id;
-      addLog(game, `${from.name} and ${to.name} completed a trade.`);
+      addLog(game, `${from.name} ja ${to.name} tekivät kaupat.`);
     } else {
-      addLog(game, `${to.name} declined the trade.`);
+      addLog(game, `${to.name} hylkäsi tarjouksen.`);
     }
   }
   game.offer = null;
@@ -416,21 +419,21 @@ function bankrupt(game, player) {
   player.cash = 0;
   player.pardons = 0;
   player.bankrupt = true;
-  addLog(game, `${player.name} has been eliminated.`);
+  addLog(game, `${player.name} putosi pelistä.`);
   advanceTurn(game);
 }
 
 export function joinRoom(game, player) {
-  requireThat(game.status === 'lobby', 'This game has already started.', 409);
-  requireThat(game.players.length < roomOptions(game).maxPlayers, 'This room is full.', 409);
-  requireThat(!game.players.some(member => member.name.toLocaleLowerCase() === player.name.toLocaleLowerCase()), 'That name is already in this room.', 409);
+  requireThat(game.status === 'lobby', 'Peli on jo alkanut.', 409);
+  requireThat(game.players.length < roomOptions(game).maxPlayers, 'Huone on täynnä.', 409);
+  requireThat(!game.players.some(member => member.name.toLocaleLowerCase() === player.name.toLocaleLowerCase()), 'Nimi on jo käytössä. Valitse toinen nimi.', 409);
   game.players.push(player);
-  addLog(game, `${player.name} joined the room.`);
+  addLog(game, `${player.name} liittyi huoneeseen.`);
 }
 
 export function applyAction(game, playerId, action, now, rollDice = () => [1 + randomBelow(6), 1 + randomBelow(6)]) {
   const player = findPlayer(game, playerId);
-  requireThat(player, 'Your seat is no longer available.', 403);
+  requireThat(player, 'Pelipaikka ei ole enää käytettävissä.', 403);
   game.now = now;
   try {
     if (['configure', 'addBot', 'removeBot', 'start'].includes(action.type)) {
@@ -457,7 +460,7 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
       if (options.randomOrder) game.players = shuffle(game.players.length).map(index => game.players[index]);
       for (const member of game.players) member.cash = options.startingCash;
       game.status = 'playing';
-      addLog(game, 'The game began.');
+      addLog(game, 'Peli alkoi.');
       return advanceTurn(game);
     }
     if (action.type === 'leave') {
@@ -467,14 +470,14 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
         game.host = game.players.find(member => !member.bot)?.id ?? null;
         if (!game.host) game.players = [];
       }
-      addLog(game, `${player.name} left the room.`);
+      addLog(game, `${player.name} poistui huoneesta.`);
       return;
     }
     if (action.type === 'host') {
       const next = findPlayer(game, action.target);
       requireThat(game.status === 'lobby' && game.host === player.id && next && next !== player && !next.bot, 'Choose another player in your lobby.');
       game.host = next.id;
-      addLog(game, `${next.name} is now hosting.`);
+      addLog(game, `${next.name} on nyt vetäjä.`);
       return;
     }
     requireThat(game.status === 'playing' && !player.bankrupt, 'You do not have an active seat.');
@@ -485,7 +488,7 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
       requireThat(Number.isSafeInteger(action.amount) && action.amount >= game.auction.bid + 10 && action.amount <= player.cash, 'Bid at least €10 above the current bid and within your cash.');
       game.auction.bid = action.amount;
       game.auction.leader = player.id;
-      addLog(game, `${player.name} bid ${money(action.amount)}.`);
+      addLog(game, `${player.name} tarjosi ${money(action.amount)}.`);
       return advanceAuction(game);
     }
     requireThat(game.turn === player.id, 'It is not your turn.', 403);
@@ -577,10 +580,10 @@ export function expireDecision(game, now) {
     } else if (game.phase === 'debt') {
       bankrupt(game, player);
     } else if (game.phase === 'roll' && !game.dice && ++player.idle >= 3) {
-      addLog(game, `${player.name} missed three turns.`);
+      addLog(game, `${player.name} jätti kolme vuoroa väliin.`);
       bankrupt(game, player);
     } else {
-      addLog(game, `${player.name} ran out of time.`);
+      addLog(game, `${player.name} ei ehtinyt toimia ajoissa.`);
       advanceTurn(game);
     }
     return true;

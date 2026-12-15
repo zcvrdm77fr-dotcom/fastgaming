@@ -17,8 +17,8 @@ export const decks = {
     { title: 'Mökkivieraiden kiitos', text: 'Kohteesi {property} vieraat jättivät sinulle 60 € kiitokseksi.', cash: 60, properties: [7, 16, 34] },
     { title: 'Venäjän hyökkäyshälytys', text: 'Pelin hyökkäyshälytys aiheuttaa varautumiskuluja kohteessa {property}. Maksa 150 €.', cash: -150, properties: [24, 25, 32] },
     { title: 'Kultarannan valtiovierailu', text: 'Kohteessa {property} järjestetty vierailu toi 120 € tuloja.', cash: 120, properties: [24, 25, 32] },
-
-
+    { title: 'DJ Karvapallo', text: 'Rompan kotibileissä kissa käveli mikserin yli. Kesän kovin biisi. Saat keikkapalkkiona 100 €.', cash: 100, image: 'dj' },
+    { title: 'Paljussa on hirvi', text: 'Pasi sanoi, että paljuun mahtuu vielä yksi. Uusi pohja maksaa sinulle 100 €.', cash: -100, image: 'hirvi' },
   ],
   post: [
     { title: 'Vanhankaupungin torimyynti', text: 'Saat Naantalin Vanhankaupungin torimyynnistä 100 €.', cash: 100 },
@@ -29,6 +29,8 @@ export const decks = {
     { title: 'Vierasvenesataman hyvitys', text: 'Saat Naantalin vierasvenesataman venepaikasta 90 € takaisin.', cash: 90 },
     { title: 'Vara-avain Naantalin satamasta', text: 'Naantalin sataman postista löytyi vara-avain. Säilytä kortti ja käytä se vapautuaksesi vankilasta.', pardon: true },
     { title: 'Myrsky Naantalin rannassa', text: 'Maksa 65 € myrskyn jälkien siivoamiseen Naantalin rannassa.', cash: -65 },
+    { title: 'Panttimiljonääri', text: 'Pesukarhu palautti Jusan viikonlopun pullot ja jätti kuitin sinulle. Saat 45 €.', cash: 45, image: 'pantti' },
+    { title: 'Lokin kotiinkuljetus', text: 'Tilasit kolme pizzaa rantaan. Lokki kuittasi tilauksen toimitetuksi. Maksat 45 €.', cash: -45, image: 'pizza' },
   ],
 };
 

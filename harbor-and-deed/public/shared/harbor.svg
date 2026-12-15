@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 440" preserveAspectRatio="none">
+  <title>Naantali</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#172451"/><stop offset=".37" stop-color="#474d95"/>
+      <stop offset=".67" stop-color="#a96aa1"/><stop offset=".87" stop-color="#fc9485"/><stop offset="1" stop-color="#ffbf87"/>
+    </linearGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#654f92"/><stop offset=".26" stop-color="#343f7b"/>
+      <stop offset=".64" stop-color="#1b2b50"/><stop offset="1" stop-color="#15203c"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#ffb05d"/><stop offset="1" stop-color="#fe8275" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff8b6"/><stop offset="1" stop-color="#ffba72"/></linearGradient>
+    <linearGradient id="trail" x2="0" y2="1"><stop stop-color="#ffcf91"/><stop offset="1" stop-color="#ffa09d" stop-opacity="0"/></linearGradient>
+    <g id="pine"><path d="M0 0v-6h-13l7-12h-5l7-12h-4L0-50l8 20H4l7 12H6l7 12H1v6z"/></g>
+    <g id="grove">
+      <use xlink:href="#pine"/><use xlink:href="#pine" transform="translate(14 0) scale(.8)"/>
+      <use xlink:href="#pine" transform="translate(28 0) scale(1.2)"/><use xlink:href="#pine" x="42"/>
+      <use xlink:href="#pine" transform="translate(55 0) scale(.72)"/>
+    </g>
+    <g id="isle">
+      <path d="M-25 0Q20-21 50-16T114 0Z"/><use xlink:href="#grove" transform="translate(8 -8) scale(.76 .42)"/><use xlink:href="#grove" transform="translate(50 -6) scale(.64 .35)"/>
+    </g>
+    <g id="windows" fill="#ffdb8d">
+      <path d="M0 0h5v9H0zm9 0h5v9H9z"/><path d="M-1 4h16" stroke="#984e59" stroke-width="1"/>
+    </g>
+    <g id="cottage">
+      <path d="M0 0v-28l16-18 17 18V0z" fill="currentColor"/><path d="M33 0v-28h41V0z" fill="currentColor"/>
+      <path d="M0 0v-28l16-18 17 18V0z" fill="#26234f" opacity=".44"/>
+      <path d="M50-37v-13h6v13zM-4-27l19-22h45l18 22H32L16-44 1-27z" fill="#292950"/>
+      <path d="M15-48h45l18 21" fill="none" stroke="#f98968" stroke-width="2"/>
+      <path d="M5-21h5v11H5zm9-11h5v7h-5zM22-21h5v11h-5z" fill="#ffda91"/>
+      <use xlink:href="#windows" x="38" y="-19"/><use xlink:href="#windows" x="56" y="-19"/>
+      <path d="M0-3h74v3H0z" fill="#1e2245"/>
+    </g>
+    <g id="boat">
+      <path d="M-36-7h78L30 1h-58z" fill="#141e3c"/>
+      <path d="M0-7v-82" stroke="#151b3d" stroke-width="2"/>
+      <path d="M-3-84Q-28-57-33-15l30 4z" fill="#ffe4ba"/>
+      <path d="M4-69 6-14l31-2Q19-32 4-69" fill="#ff9580"/>
+      <path d="M-36-7h78" stroke="#ffcc92" stroke-width="2"/>
+      <path d="M-6 7h30M-21 12H7m-21 6h10m4 8h13" stroke="#db85a4" stroke-width="2" opacity=".65"/>
+    </g>
+    <path id="gull" d="M0 0q8 0 12 6Q16 0 25 0q-10 3-13 10Q8 3 0 0" fill="#302b58"/>
+    <path id="star" d="M0-5 1-1 5 0 1 1 0 5-1 1-5 0-1-1z" fill="#ffedc9"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h800v246H0z"/>
+  <circle cx="481" cy="228" r="151" fill="url(#glow)"/>
+  <ellipse cx="481" cy="219" rx="47" ry="38" fill="url(#sun)"/>
+  <g fill="#e1dcff" opacity=".78">
+    <circle cx="34" cy="72" r="1.7"/><circle cx="99" cy="45" r="1.3"/><circle cx="204" cy="35" r="1.5"/>
+    <circle cx="163" cy="104" r="1.8"/><circle cx="284" cy="18" r="1.3"/><circle cx="645" cy="40" r="1.8"/>
+    <circle cx="742" cy="52" r="1.5"/><circle cx="691" cy="101" r="1.3"/><circle cx="560" cy="25" r="1.4"/>
+    <circle cx="311" cy="126" r="1.2"/><circle cx="608" cy="116" r="1.6"/><circle cx="517" cy="109" r="1"/>
+  </g>
+  <use xlink:href="#star" x="164" y="58"/><use xlink:href="#star" x="681" y="69"/><use xlink:href="#star" x="227" y="115"/>
+  <g fill="#efb2c8" opacity=".25">
+    <path d="M0 134h102l-36-9-23-1-27-12H0zM800 118H654l58-12h22l24-12h42zM330 163H208l51-4 18-7z"/>
+    <path d="M340 199h126l-70-7zM800 156H536l44-6h21l18-6h46l52-12 83 7z"/>
+  </g>
+  <path d="M0 229q76-15 148-16t120-11q54-6 153 26l55 5 137-32 69 4 118-10v51H0z" fill="#88538b"/>
+  <path d="M0 238q95-77 205-35l91 12 115 18 115-2q95-34 138-11l115-24h21v50H0z" fill="#54457f"/>
+  <g fill="#3c386c">
+    <use xlink:href="#isle" transform="translate(394 246) scale(.66 .48)"/><use xlink:href="#isle" transform="translate(276 246)"/>
+    <use xlink:href="#isle" transform="translate(560 247) scale(1.22 .82)"/><use xlink:href="#isle" transform="translate(510 247) scale(.68 .43)"/>
+  </g>
+  <path fill="url(#sea)" d="M0 245h800v195H0z"/>
+  <path fill="url(#trail)" d="M416 245h115l-36 4 42 3-60 2 32 2-17 4 55 4-83 3 36 4-26 3 58 3-54 4 29 4-12 2 29 4-69 2 30 3-12 3 57 5-30 2-24 4 37 3-17 2 7 11-40 9 23 5-43 5 32 8h-78l29-5-8-4 21-4-47-10 51-6-38-4 25-2-53-5 54-3-24-5 37-3-64-5 53-4-31-1 20-5-38-2 48-5-43-3 28-4-32-3 53-4-62-4 38-3-21-3 46-2-43-2 34-3z" opacity=".92"/>
+  <g fill="#2c305c">
+    <use xlink:href="#isle" transform="translate(670 254) scale(1.9 1.5)"/>
+    <use xlink:href="#grove" transform="translate(733 237) scale(1.3 1.5)"/>
+    <use xlink:href="#grove" transform="translate(263 239) scale(.9 .82)"/>
+  </g>
+  <g fill="#1b284b">
+    <path d="M0 144q112 8 178 45t152 65l26 7H0z"/>
+    <use xlink:href="#grove" transform="translate(-10 178) scale(1.5 1.5)"/>
+    <use xlink:href="#grove" transform="translate(180 216) scale(1.4 1.1)"/>
+    <use xlink:href="#grove" transform="translate(640 259) scale(.9 .8)"/>
+  </g>
+  <!-- Church above the old town -->
+  <path fill="#f3ae88" d="M84 210v-63h32v22h91v48z"/>
+  <path fill="#92608b" d="M83 146h18v64H83zm33 29 25-27 21 29v34l-46-5z"/>
+  <path fill="#65395c" d="m115 177 25-37h53l25 37h-55l-23-32-21 32z"/>
+  <path fill="#312852" d="M78 148q1-8 9-14c-11-16 9-19 13-54 4 35 24 38 13 54q8 6 9 14z"/>
+  <path fill="#474071" d="M100 90q-3 30 3 43l9 15h10q-1-8-9-14c11-16-9-19-13-44"/>
+  <path stroke="#202148" stroke-width="2.5" d="M100 65v31m-7-24h14"/>
+  <path fill="none" stroke="#291f47" stroke-width="4" d="M81 148h38m-32-14h26m28 6h52l25 37"/>
+  <path fill="#ffe7a9" d="M89 169v-11q3-6 6 0v11zm17 0v-11q3-6 6 0v11zm29 14v-14q4-7 8 0v14zm33 14v-12q4-7 8 0v12zm14 0v-12q4-7 8 0v12zm14 0v-12q4-7 8 0v12z"/>
+  <g fill="#21224a"><use xlink:href="#grove" transform="translate(24 228) scale(1.2 1.5)"/><use xlink:href="#pine" transform="translate(184 219) scale(.87)"/></g>
+  <use xlink:href="#cottage" transform="translate(255 252) scale(.78 .8)" color="#c85e6d"/>
+  <use xlink:href="#cottage" transform="translate(194 254) scale(.9 1)" color="#ffac59"/>
+  <use xlink:href="#cottage" transform="translate(121 255) scale(1.06 1.13)" color="#c35165"/>
+  <use xlink:href="#cottage" transform="translate(36 256) scale(1.2 1.32)" color="#ff934c"/>
+  <use xlink:href="#cottage" transform="translate(-37 255) scale(1.04 1.03)" color="#a24869"/>
+  <path fill="#131e38" d="M0 255h326l33 4v4H0zm277 4h4v11h-4zm44 0h4v9h-4zm30 0h3v7h-3z"/>
+  <path d="M6 269h51m9 0h61m9 0h44m17-1h43m-136 10h34m42-1h31m-201 7h39m22-6h21m192-10h39m-94 12h72m-194 14h69m19 4h17m31-11h14m-192 27h71m461-46h72m-72 7h23m-6 19h58m-4 6h24" stroke="#d58398" opacity=".52" stroke-width="3" stroke-linecap="round"/>
+  <!-- A beacon on the outer rocks -->
+  <g transform="translate(717 250)">
+    <path d="M-9-86h18l7 87h-32z" fill="#ffdab1"/>
+    <path fill="#eb5961" d="M-9-86H9l2 21h-22zm-3 42h24l2 22h-28z"/>
+    <path fill="#2f275d" opacity=".38" d="M1-86h8l8 87H2z"/>
+    <path d="M-13-87h26m-21 0v-14H8v14m-21-14h26l-13-9zM0-110v-7" stroke="#1b1e3d" stroke-width="4" fill="#232342"/>
+    <path d="M-6-98H6v9H-6Z" fill="#fff3ac"/>
+    <circle cy="-94" r="28" fill="url(#glow)" opacity=".55"/>
+  </g>
+  <path fill="#16213f" d="M592 269q31-19 68-15l21-12 36-4 34 5 49-20v50z"/>
+  <g fill="#141f3d"><use xlink:href="#grove" transform="translate(747 255) scale(1.4 1.65)"/><use xlink:href="#pine" transform="translate(681 250) scale(.85)"/></g>
+  <use xlink:href="#boat" transform="translate(581 284) scale(.95)"/><use xlink:href="#boat" transform="translate(389 258) scale(.43)"/>
+  <use xlink:href="#gull" x="320" y="163"/><use xlink:href="#gull" transform="translate(354 153) scale(.73) rotate(-8)"/><use xlink:href="#gull" transform="translate(537 159) scale(.75) rotate(15)"/>
+  <g fill="none" stroke="#7584d6" stroke-width="2" opacity=".2" stroke-linecap="round">
+    <path d="M9 323h103m-89 16h34m39 12h61m103-44h82m-219 17h87m21 0h19m99-41h53m-86 7h39m-78 46h82m140 0h21m114-21h97m-67 13h78m-31-28h60m-345-29h29m296 89h75M33 383h97m42-12h53m386 9h43m43 19h61m-630-3h56"/>
+  </g>
+</svg>
