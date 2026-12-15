@@ -1,5 +1,6 @@
 import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR } from './invite.js?v=1.7.0';
+import { cardPhoto } from './art.js?v=1.9.1';
 import { decksFor } from './cards.js?v=1.8.0';
 import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.9.0';
 import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.9.0';
@@ -199,6 +200,7 @@ function openDialog(title) {
   const content = byId('dialog-content');
   content.replaceChildren();
   if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
   return content;
 }
 
@@ -365,7 +367,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.9.0');
+  url.searchParams.set('v', '1.9.1');
   url.searchParams.set('room', code);
   if (activeOptions().privateRoom && game.inviteKey) url.searchParams.set('invite', game.inviteKey);
   const link = field('Kutsulinkki', 'invite-link', 'url');
@@ -1189,6 +1191,9 @@ function viewTile(id) {
     const details = node('p', '', specialDetails[tile.type] ?? `Maksa pankille ${euro(tile.amount)}, kun saavut tähän ruutuun.`);
     details.lang = 'fi';
     content.append(details);
+    if (deckTypes.includes(tile.type)) {
+      content.append(button('Näytä kortit', () => showDeck(tile.type), 'button button-secondary'));
+    }
     if (tile.type === 'rest' && activeOptions().vacationCash) {
       details.textContent = `Potissa on ${euro(game?.vacationPot ?? 0)}. Saat potin, kun saavut tähän ruutuun.`;
     }
@@ -1472,6 +1477,16 @@ const pictures = {
   hirvi: 'Hirvi vaahtokylvyssä',
 };
 function picture(card) {
+  const photo = cardPhoto(card.title);
+  if (photo) {
+    const image = node('div', 'card-meme still');
+    image.setAttribute('role', 'img');
+    image.setAttribute('aria-label', photo.alt);
+    image.style.backgroundImage = 'url("' + photo.src + '")';
+    image.style.backgroundSize = photo.size;
+    image.style.backgroundPosition = photo.position;
+    return image;
+  }
   const seltzers = card.image === 'pantti';
   if (seltzers || ['upi.webp','lokki.webp'].includes(card.image)) {
     const img = node('img','card-meme');
@@ -1515,7 +1530,7 @@ function showLandedCard(card) {
   const face = drawCard(card);
   const label = node('span','card-source', card.deck === 'krouvi' ? 'Taimon Krouvi' : card.deck === 'post' ? 'Posti' : 'Yllätys');
   face.prepend(label);
-  if (!card.image) {
+  if (!face.querySelector('.card-meme')) {
     const stamp = node('div', 'stamp');
     stamp.innerHTML = icon(card.deck === 'post' ? 'post' : 'event');
     face.prepend(stamp);
@@ -1540,7 +1555,11 @@ function showDeck(type) {
   const decks = decksFor(activeOptions().map);
   const list = node('div','meme-list');
   const cards = type ? decks[type] : [...decks.event,...decks.post];
-  for (const card of cards.filter(c => c.image)) list.append(drawCard(card));
+  for (const card of cards) {
+    // The preview has no owner. Only a drawn card names the player's property.
+    const preview = card.properties ? { ...card, text: card.text.replace(' {property}', '') } : card;
+    list.append(drawCard(preview));
+  }
   content.append(node('p','', type ? specialDetails[type] : 'Näitä kortteja voi osua kohdalle Yllätys- ja Posti-ruuduissa.'),list);
 }
 

@@ -1,0 +1,54 @@
+// Render existing cards from the title shared by saved and online games.
+// Each file is a grid of square photos with three rows. Keep this independent
+// of deck indices so map-specific cards and shuffled games share the same art.
+const photos = new Map([
+  ["Presidentti Kultarannassa", ["yllatys", 0, 4, "Portinvartija esittelee Kultarannan porttia ja graniittitornia."]],
+  ["Muumimaailman lipunmyynti", ["yllatys", 1, 4, "Lipunmyyjä on kietoutunut vaaleanpunaisiin pääsylippuihin."]],
+  ["Naantalin Unikeonpäivät", ["yllatys", 2, 4, "Unikeko molskahtaa mereen tyyny päänsä päällä."]],
+  ["Yöllinen oikaisu Vanhassakaupungissa", ["yllatys", 3, 4, "Yöllinen oikaisija jää kiinni valkoiselle aidalle."]],
+  ["Ukkopekan lähtö Naantalista", ["yllatys", 4, 4, "Kapteeni vilkuttaa höyrylaivan kannelta."]],
+  ["Vastatuuli Luonnonmaalla", ["yllatys", 5, 4, "Merituuli vääntää punaisen sateenvarjon nurin."]],
+  ["Vanhankaupungin kunnostus", ["yllatys", 6, 4, "Kunnostaja sai maalitelasta punaista maalia kasvoilleen."]],
+  ["Naantalin kesäkauden avaus", ["yllatys", 7, 4, "Kesäkauden avaaja kirmaa maalinauhan läpi."]],
+  ["Muumijuna kääntyi väärästä risteyksestä", ["yllatys", 8, 4, "Katujunan kuljettaja lukee karttaa umpikujassa."]],
+  ["Ravintolan veromätkyt", ["yllatys", 9, 4, "Kokki tuijottaa verolaskua laskin kädessään."]],
+  ["Viiden tähden arvostelu", ["yllatys", 10, 4, "Kokki esittelee viiden kultatähden palkintoaan."]],
+  ["Yöllinen ryöstö", ["yllatys", 11, 4, "Naamioitunut varas kantaa säästöpossua ja lamppua."]],
+  ["Mökkivieraiden kiitos", ["laituri", 0, 4, "Seteleistä taiteltu sydän mökin portailla."]],
+  ["Venäjän hyökkäyshälytys", ["laituri", 1, 4, "Siivilä päässä varautuva mies hamstraa vessapaperia."]],
+  ["Kultarannan valtiovierailu", ["laituri", 2, 4, "Kaksi juhlapukuista vierasta kättelee Suomen lippujen edessä."]],
+  ["Pasin pihakeikka", ["laituri", 3, 4, "Valtava kaiutin peittää melkein koko kantajansa."]],
+  ["Rompan muuttokeikka", ["laituri", 4, 4, "Oranssi sohva nousee köysillä parvekkeelle."]],
+  ["Yöllinen taksikyyti", ["laituri", 5, 4, "Matkustaja nukkuu taksissa oman talonsa edessä."]],
+  ["Vanhankaupungin torimyynti", ["laituri", 6, 4, "Torimyyjä pitelee jättimäistä mansikkaa."]],
+  ["Kultarannan puutarha-avustus", ["laituri", 7, 4, "Puutarhuri halaa seteleitä kasvavaa puuta."]],
+  ["Pyörähuolto Karvetissa", ["laituri", 8, 4, "Pyöräkorjaaja pitelee solmuun vääntynyttä vannetta."]],
+  ["Fölin kausilippu", ["laituri", 9, 4, "Matkustaja esittelee korttiaan keltaisen bussin edessä."]],
+  ["Kultarannan puutarhakierros", ["laituri", 10, 4, "Keltahattuinen vieras kurkistaa pensasaidan yli."]],
+  ["Vierasvenesataman hyvitys", ["laituri", 11, 4, "Veneilijä esittelee rahojaan vierasvenesatamassa."]],
+  ["Vara-avain Naantalin satamasta", ["posti", 0, 3, "Sataman vara-avain punaisessa kellukkeessa."]],
+  ["Myrsky Naantalin rannassa", ["posti", 1, 3, "Sadetakkinen mies raahaa rantakalusteita myrskyssä."]],
+  ["Palkkapäivä", ["posti", 2, 3, "Kesätyöntekijä esittelee setelinippuaan."]],
+  ["Huppari pesuun", ["posti", 3, 3, "Hupparin taskusta löytyi kaksi kahdenkympin seteliä."]],
+  ["Tuli tuplana", ["posti", 4, 3, "Kaksi pizzakuskia ilmestyi samalle ovelle."]],
+  ["Pihaparkki", ["posti", 5, 3, "Omakotitalon piha on täynnä festarivieraiden autoja."]],
+  ["Vielä yks jakso", ["posti", 6, 3, "Katsoja nukahti sohvalle puhelin kädessään."]],
+  ["Rymättylän silakkabingon päävoitto", ["posti", 7, 3, "Kalastaja esittelee silakkaa ja bingokuponkia."]],
+  ["Velkuan laiturille tullut ylläripaketti", ["posti", 8, 3, "Avoimessa paketissa on villasukka ja rahaa."]],
+]);
+
+export function cardPhoto(title) {
+  const frame = photos.get(title);
+  if (!frame) return null;
+  const [sheet, position, cols, alt] = frame;
+  const rows = 3;
+  const x = position % cols, y = Math.floor(position / cols);
+  // A tiny inset on all edges keeps neighbouring frames out at fractional CSS sizes.
+  const scale = 1.035;
+  const offset = (index, count) => 100 * (scale * (index + .5) - .5) / (count * scale - 1);
+  return {
+    src: './memes/' + sheet + '.webp', alt,
+    size: (100 * cols * scale) + '% ' + (100 * rows * scale) + '%',
+    position: offset(x,cols) + '% ' + offset(y,rows) + '%',
+  };
+}

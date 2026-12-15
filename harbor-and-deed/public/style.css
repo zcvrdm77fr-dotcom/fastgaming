@@ -676,3 +676,15 @@ input::placeholder {color:#938ca9}
   .stage .primary-actions .solo-play {font-size:13px;gap:6px;padding:7px}
   .solo-controls select {font-size:13px;padding:5px}
 }
+
+/* The deck browser also shows the non-cash cards and cards tied to ownership. */
+dialog:has(.meme-list) {width:min(94vw,850px)}
+.meme-list {grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));align-items:stretch}
+.meme-list .card-drawn {border:1px solid #ffffff0f}
+.meme-list .meme-heading {font-size:16px;line-height:1.2;flex-wrap:wrap;overflow-wrap:anywhere}
+.meme-list .card-meme {background-color:#19162a}
+.meme-list .meme-heading strong {flex:1 1 124px}
+.meme-list .gain {color:#7df2bd}
+.meme-list .loss {color:#ff97a8}
+.card-drawn .still {background-repeat:no-repeat}
+.dialog-content .meme-list .card-drawn p {line-height:1.4;padding-bottom:15px}
