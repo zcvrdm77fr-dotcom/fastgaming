@@ -409,7 +409,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.12.0');
+  url.searchParams.set('v', '1.12.1');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -558,7 +558,9 @@ function applyState(state) {
   if (previous?.auction && !game.auction) {
     const id = previous.auction.tile;
     const winner = playerFor(game.assets[id]?.owner);
-    notice(winner ? winner.name + ' voitti huutokaupan · ' + board[id].name : board[id].name + ' jäi ilman tarjouksia.');
+    const sale = winner && game.log.find(entry => entry.id > previous.logId &&
+      entry.text.startsWith(winner.name + ' osti kohteen ' + board[id].name + ' hintaan '));
+    notice(sale?.text ?? (winner ? winner.name + ' voitti huutokaupan · ' + board[id].name : board[id].name + ' jäi ilman tarjouksia.'));
   }
   if (!previous) seenChat = game.chatId;
   if (!previous || previous.revision !== game.revision) {
@@ -900,8 +902,10 @@ function showPin(id, who = null, jump = false) {
   const dx = (w-pin.offsetWidth)/2, dy = (h-pin.offsetHeight)/2;
   const left = edge === 'west' ? x+w+6 : edge === 'east' ? x-pin.offsetWidth-6 : x+dx;
   const top = edge === 'north' ? y+h+6 : edge === 'south' ? y-pin.offsetHeight-6 : y+dy;
-  pin.style.left = Math.max(2,Math.min(table.clientWidth-pin.offsetWidth-2,left))+'px';
-  pin.style.top = Math.max(2,Math.min(table.clientHeight-pin.offsetHeight-2,top))+'px';
+  // Keep the callout inside the track so the other three edges remain readable.
+  const inset = tileElements[0].element.offsetWidth + 5;
+  pin.style.left = Math.max(inset,Math.min(table.clientWidth-pin.offsetWidth-inset,left))+'px';
+  pin.style.top = Math.max(inset,Math.min(table.clientHeight-pin.offsetHeight-inset,top))+'px';
   if (jump) pinTimeout = setTimeout(hidePin, 3300);
 }
 function connectLocator(control, id, playerId = null) {

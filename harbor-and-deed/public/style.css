@@ -327,7 +327,7 @@ body {background:var(--bg)}
 .board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-name {margin:0;align-self:center}
 .board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-name.multiline {font-size:1.47cqi}
 .board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .price {
-  grid-area:1/1;align-self:start;justify-self:start;margin:.28cqi;padding:.23cqi .44cqi .28cqi;
+  grid-area:1/1;position:relative;z-index:1;align-self:start;justify-self:start;margin:.28cqi;padding:.23cqi .44cqi .28cqi;
   color:white;background:#141124e8;border-radius:.39cqi;font-size:1.31cqi
 }
 .board .tile:is([data-edge=east],[data-edge=west]):not(.corner):has(.price)>.symbol {margin-left:3cqi}
@@ -802,7 +802,8 @@ dialog:has(.place-gallery.expanded) {width:min(96vw,1080px)}
 .board .tile .tile-tokens:is([data-count="7"],[data-count="8"]) {--diameter:1.77cqi;max-width:7.95cqi}
 .board .tile.corner .tile-tokens:is([data-count="5"],[data-count="6"]) {--diameter:3.12cqi;max-width:10.15cqi}
 .board .tile.corner .tile-tokens:is([data-count="7"],[data-count="8"]) {--diameter:2.55cqi;max-width:11.2cqi}
-.board .tile.occupied:is([data-edge=east],[data-edge=west]):not(.corner) .price {visibility:hidden}
+.board .tile.occupied:is([data-edge=east],[data-edge=west]):not(.corner):not(:has([data-count="1"])) .price {visibility:hidden}
+.board .tile:is([data-edge=east],[data-edge=west]):not(.corner):has(.price) .tile-tokens[data-count="1"] {padding-left:3cqi;--diameter:3.65cqi}
 .board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-tokens[data-count="3"] {--diameter:3cqi}
 .board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-tokens[data-count="4"] {--diameter:2.47cqi;max-width:11.5cqi}
 .board .tile:is([data-edge=east],[data-edge=west]):not(.corner) .tile-tokens.crowded {--diameter:1.99cqi}
@@ -839,6 +840,7 @@ dialog:has(.place-gallery.expanded) {width:min(96vw,1080px)}
 @media(max-width:660px) {
   .board .board-status .pawn {width:3.7cqi;height:3.7cqi}
   .location-pin {padding:6px 9px;gap:3px}
+  .pin-person>span:last-child {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pin-person .visitor-face {width:16px;height:16px}
 }
 /* Keep the board for pieces, dice, cards and the decision at hand. */
