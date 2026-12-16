@@ -3,9 +3,9 @@ import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
 import { cardPhoto } from './art.js?v=1.10.0';
 import { decksFor } from './cards.js?v=1.10.0';
-import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.12.0';
-import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.12.0';
-import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, wellnessRent } from './board.js?v=1.12.0';
+import { applyAction, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.13.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.13.0';
+import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, spaRent } from './board.js?v=1.13.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.11.0';
 
 
@@ -409,7 +409,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.12.1');
+  url.searchParams.set('v', '1.13.0');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -993,12 +993,9 @@ function renderPlayers() {
 
 // Keep board data, abbreviated labels and prices in board.js. Alternate
 // maps may replace a space in place, so deck icons follow type, not index.
-const palette = {
-  brown: '#e69965', sky: '#57caff', rose: '#ef75bf', orange: '#ff973f',
-  red: '#ff6173', gold: '#ffce53', blue: '#758bff',
-  wellness: '#69e4ac', transport: '#6edbdb', utility: '#bd9fff',
-};
-const tileColor = tile => palette[tile.group ?? tile.type];
+const specialColors = { wellness: '#c398ff', transport: '#68dbd4', utility: '#bec8db' };
+const tileColor = tile => groups[tile.group]?.color ?? specialColors[tile.type];
+const groupLabel = group => groups[group].shade + ' · ' + groups[group].name;
 const landmarks = {
   0: 'roll', 1: 'houses', 3: 'tree', 5: 'bus', 6: 'school', 7: 'home', 8: 'apartments',
   9: 'jail', 10: 'cafe', 11: 'anchor', 12: 'market', 13: 'market', 14: 'ferry', 15: 'tree',
@@ -1013,18 +1010,18 @@ function tileIcon(tile) {
 const tileStyle = { fee: 'tax', goToJail: 'gojail' };
 const deckTypes = ['post', 'event'];
 
-const wellnessRule = 'Naantalin kylpylä, Target Gym ja Olefit muodostavat kolmikon. Kun omistat kaikki kolme, saat 250 € jokaisesta vastustajan käynnistä missä tahansa niistä. Pantattu kohde ei kerää vuokraa.';
+const spaRule = 'Kylpylän vuokra on ' + euro(spaRent) + ' käynniltä. Pantattu kylpylä ei kerää vuokraa.';
 const shortLabels = {
   4:'Satamamaksu', 5:'Föli 6 & 7', 6:'Naantalin\nlukio', 7:'Jusan\ntalo',
   14:'s/s Ukkopekka', 18:'Muumimaailma', 19:'Trappi', 21:'Pizzeria\n450',
   25:'Kultarannan\npuutarha', 27:'Mene vankilaan', 29:'Naantalin\nEnergia',
-  30:'Luonnonmaan\nsilta', 32:'Presidentin\nkesäasunto', 36:'Target\nGym', 38:'Naantalin\nkylpylä',
+  30:'Luonnonmaan\nsilta', 32:'Presidentin\nkesäasunto', 38:'Naantalin\nkylpylä',
 };
 const places = {
   1:'ruona', 3:'karvetti', 6:'lukio', 13:'ukko-pekka', 14:'ukkopekka', 15:'soininen',
   17:'luonnonmaa', 18:'muumimaailma', 19:'trappi', 21:'pizzeria', 22:'nakepi', 23:'muumijuna',
   24:'kultaranta', 25:'puutarha', 26:'porhonkallio', 30:'silta', 32:'kesaasunto', 34:'romppa',
-  36:'target',37:'olefit',38:'kylpyla',
+  38:'kylpyla',
 };
 function placeNames(tile) {
   if (tile.name === 'Naantalin Kaivohuone') return [];
@@ -1141,6 +1138,18 @@ function buildTiles() {
     element.style.gridArea = tilePosition(tile.id).join(' / ');
     connectLocator(element,tile.id);
     element.dataset.type = tile.type;
+    if (tile.group) {
+      element.dataset.group = tile.group;
+      const highlight = active => {
+        for (const member of groupTiles[tile.group]) {
+          tiles[member.id].element.classList.toggle('same-group', active);
+        }
+      };
+      element.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') highlight(true); });
+      element.addEventListener('pointerleave', () => highlight(false));
+      element.addEventListener('focus', () => { if (element.matches(':focus-visible')) highlight(true); });
+      element.addEventListener('blur', () => highlight(false));
+    }
     element.dataset.edge = ['north','east','south','west'][Math.floor(step / 10)];
     element.dataset.landmark = tileIcon(tile);
     element.lang = 'fi';
@@ -1198,21 +1207,22 @@ function renderBoard(previous) {
     const asset = game?.assets[tile.id];
     const owner = playerFor(asset?.owner);
     const visitors = visitorsAt(tile.id);
+    const group = tile.group ? ', ' + groupLabel(tile.group) : '';
     const detail = owner ? `, omistaja ${owner.name}${asset.mortgaged ? ', pantattu' : ''}` : '';
     const occupants = visitors.length ? `, pelaajat ${visitors.map(player => player.name).join(', ')}` : '';
     const price = element.querySelector('.price')?.textContent;
-    element.setAttribute('aria-label', `${tile.name}${price ? `, ${price}` : ''}${detail}${occupants}`);
+    element.setAttribute('aria-label', `${tile.name}${price ? `, ${price}` : ''}${group}${detail}${occupants}`);
     if (visitors.length) element.removeAttribute('title');
-    else element.title = tile.name + detail;
+    else element.title = tile.name + group + detail;
     element.classList.toggle('active-tile', visitors.some(player => player.id === actingId()));
     element.classList.toggle('occupied', visitors.length > 0);
     pieces.dataset.count = visitors.length;
     pieces.classList.toggle('crowded', visitors.length > 4);
     element.classList.toggle('owner', Boolean(owner));
-    marker.hidden = !owner || (!asset.mortgaged && !asset.level);
+    marker.hidden = !owner;
     if (owner) {
       marker.style.setProperty('--token', pawnColor(owner).color);
-      element.style.setProperty('--owner', pawnColor(owner).color);
+      marker.title = 'Omistaja · ' + owner.name;
       marker.textContent = asset.mortgaged ? 'M' : asset.level === 5 ? 'H' : asset.level || '';
     }
     pieces.replaceChildren(...visitors.map(player => {
@@ -1505,8 +1515,7 @@ function deedList(tiles) {
     const asset = game?.assets[tile.id];
     const row = node('li');
     const handle = button('', () => viewTile(tile.id));
-    const trio = tile.type === 'wellness' && asset && board.filter(t => t.type === tile.type && game.assets[t.id]?.owner === asset.owner).length;
-    const status = asset?.mortgaged ? 'Pantattu' : trio ? trio + '/3 · ' + euro(wellnessRent(trio)) : asset?.level === 5 ? 'Hotelli' : asset?.level ? `${asset.level} ${asset.level === 1 ? 'talo' : 'taloa'}` : tile.price ? euro(tile.price) : '';
+    const status = asset?.mortgaged ? 'Pantattu' : tile.fixedRent && asset ? 'Vuokra ' + euro(tile.fixedRent) : asset?.level === 5 ? 'Hotelli' : asset?.level ? `${asset.level} ${asset.level === 1 ? 'talo' : 'taloa'}` : tile.price ? euro(tile.price) : '';
     const title = node('span', 'deed-label', tile.name);
     if (tileColor(tile)) title.style.setProperty('--deed-color', tileColor(tile));
     const thumb = placeImage(tile, 'place-thumb');
@@ -1550,6 +1559,19 @@ function viewTile(id) {
   occupants.dataset.tile = id;
   fillVisitors(occupants,id);
   content.append(band,occupants);
+  if (tile.group) {
+    const row = node('div','property-family');
+    row.style.setProperty('--family',tileColor(tile));
+    row.append(node('strong','',groupLabel(tile.group)));
+    for (const member of groupTiles[tile.group]) {
+      const other = board[member.id];
+      const selected = id === other.id;
+      const chip = button(other.name, () => viewTile(other.id),'family-member', selected);
+      if (selected) chip.setAttribute('aria-current','true');
+      row.append(chip);
+    }
+    content.append(row);
+  }
   const pictures = placeNames(tile);
   if (pictures.length) {
     const photos = node('div', 'place-gallery');
@@ -1588,7 +1610,7 @@ function viewTile(id) {
   }
   const asset = game?.assets[id];
   const owner = playerFor(asset?.owner);
-  const type = tile.type === 'wellness' ? 'Hyvinvointi' : tile.group ? groups[tile.group].name : tile.type === 'utility' ? 'Yhtiö' : 'Liikenne';
+  const type = tile.type === 'wellness' ? 'Hyvinvointi' : tile.group ? 'Kiinteistö' : tile.type === 'utility' ? 'Yhtiö' : 'Liikenne';
   content.append(node('p', '', `${type} · ${owner ? `Omistaja ${owner.name}` : 'Vapaa'}${asset?.mortgaged ? ' · Pantattu' : ''}`));
   const loan = Math.floor(tile.price / 2);
   const release = Math.ceil(loan * 11 / 10);
@@ -1597,11 +1619,8 @@ function viewTile(id) {
     const labels = ['Perusvuokra', '1 talo', '2 taloa', '3 taloa', '4 taloa', 'Hotelli'];
     rows.push(...tile.rents.map((rent, index) => [labels[index], euro(rent)]));
     rows.push(['Rakennushinta', euro(groups[tile.group].build)]);
-  } else if (tile.type === 'wellness') {
-    for (const n of [1,2,3]) rows.push([n === 3 ? 'Kaikki kolme · 3×' : n === 2 ? 'Kaksi kohdetta · 2×' : 'Yksi kohde', euro(wellnessRent(n))]);
-    const owned = board.filter(t => t.type === 'wellness' && asset && game.assets[t.id]?.owner === asset.owner).length;
-    content.append(node('p', '', wellnessRule));
-    if (owned) content.append(node('p','set-progress', owned + '/3 omistuksessa · ' + (asset.mortgaged ? 'Ei vuokraa' : 'Vuokra ' + euro(wellnessRent(owned)))));
+  } else if (tile.fixedRent) {
+    rows.push(['Vuokra', euro(tile.fixedRent)]);
   } else if (tile.type === 'transport') {
     rows.push(['1 / 2 / 3 / 4 omistusta', '€25 / €50 / €100 / €200']);
   } else {
@@ -1665,6 +1684,10 @@ function tradeDialog() {
       check.disabled = Boolean(tile.group && groupTiles[tile.group].some(other => game.assets[other.id]?.level));
       const asset = game.assets[tile.id];
       const labelEl = node('label', 'check');
+      if (tile.group) {
+        labelEl.classList.add('trade-property');
+        labelEl.style.setProperty('--family',tileColor(tile));
+      }
       labelEl.append(check);
       const thumb = placeImage(tile, 'place-thumb');
       if (thumb) labelEl.append(thumb);
@@ -1792,7 +1815,8 @@ byId('rules-button').addEventListener('click', () => {
     ['Huutokauppa', 'Korota vähintään 10 €. Pikatarjous lähetetään heti. Voit myös kirjoittaa oman summan ja painaa Tarjoa. Luovu lopettaa osallistumisesi tähän huutokauppaan.'],
     ['Kerää vuokraa ja rakenna', 'Muiden pelaajien tontilla maksat vuokraa. Koko ryhmän tuplavuokra ja tasainen rakentaminen riippuvat huoneen asetuksista. Neljän talon jälkeen voit rakentaa hotellin.'],
     ['Käy kauppaa ja hanki rahaa', 'Tarjoa rahaa tai tontteja omalla vuorollasi. Rakennukset voi myydä puoleen hintaan. Panttaamalla saat puolet hinnasta, kun panttaus on sallittu huoneessa.'],
-    ['Hyvinvointikohteet', wellnessRule],
+    ['Väriryhmät', 'Alareunan raita kertoo kiinteistön ryhmän. Oikean yläkulman merkki näyttää omistajan värin. Avaa ruutu nähdäksesi kaikki saman ryhmän kiinteistöt.'],
+    ['Naantalin kylpylä', spaRule],
     ['Taimon Krouvi', 'Posti- tai Yllätys-ruudussa sinulta voidaan pyytää 20 €. Jos annat rahat, saat 30 € takaisin jommankumman seuraavan oman vuorosi alussa. Jos kieltäydyt tai aika loppuu, menetät 75 € seuraavan oman vuorosi alussa. Tuplat eivät aikaista tapahtumaa.'],
     ['Voita peli', 'Velka maksetaan automaattisesti, kun rahaa on tarpeeksi. Maksamaton velka voi johtaa konkurssiin. Vuoron eri toiminnoille on 150 sekuntia ja huutokauppavuorolle 30 sekuntia. Viimeinen jäljelle jäänyt voittaa.'],
   ];
@@ -1957,6 +1981,7 @@ function commitLocal(next) {
 
 function setLocal(state) {
   const entering = !localGame;
+  if (entering) retireGyms(state);
   localGame = state;
   code = inviteToken = '';
   session = {playerId: state.solo ? state.host : (state.auction?.bidder ?? state.turn ?? state.winner)};

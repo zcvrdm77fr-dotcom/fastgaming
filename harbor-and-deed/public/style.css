@@ -679,7 +679,6 @@ dialog:has(.place-gallery.expanded) {width:min(96vw,1080px)}
 .photo-switch {display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .photo-switch .button {padding:3px 8px 3px 3px;font-size:12px}
 .photo-switch .button[aria-pressed=true] {border-color:var(--mint)}
-.set-progress {color:#7ee9bc;font-weight:700}
 @media(max-width:660px) {
   .board-center .turn-space .dice {width:31cqi}
   .board-center #roll-action .button,.board-center .trial-roll {min-height:8.25cqi;font-size:2.9cqi;padding:1cqi 2.1cqi}
@@ -781,12 +780,6 @@ dialog:has(.place-gallery.expanded) {width:min(96vw,1080px)}
   .player>div {gap:0 8px}
   .player .holdings {display:none}
 }
-.board .tile.owner::after {box-shadow:inset 0 0 0 .11cqi #ffffff20,inset 0 -.54cqi var(--owner)}
-.board .tile .ownership {
-  right:.23cqi;top:.23cqi;z-index:2;display:grid;place-items:center;
-  width:1.69cqi;min-width:0;font-size:1.13cqi;line-height:1;color:#141123;
-  border:.11cqi solid #21192c;border-radius:.32cqi;font-weight:850
-}
 .board .tile.active-tile {outline:.32cqi solid #fff;outline-offset:-.32cqi;z-index:1}
 .board .tile.occupied>.symbol {display:none}
 .board .tile .tile-tokens:not(:empty) {
@@ -815,8 +808,6 @@ dialog:has(.place-gallery.expanded) {width:min(96vw,1080px)}
 .board .tile .tile-tokens .current-pawn {
   z-index:2;box-shadow:0 0 0 .13cqi #1a1428,0 0 0 .33cqi white,0 .22cqi .55cqi #0e0b1c;
 }
-.board .tile.occupied.owner:has(.crowded) .ownership {top:auto;bottom:.49cqi;right:.12cqi;width:1.4cqi;font-size:1cqi}
-.board .tile.occupied.owner:is([data-edge=east],[data-edge=west]):has(.crowded) .ownership {top:.2cqi;right:.15cqi;bottom:auto}
 .board .board-status .pawn {width:2.6cqi;height:2.6cqi}
 .board .tile.located {
   outline:.3cqi solid white;outline-offset:-.3cqi;z-index:4;
@@ -999,3 +990,56 @@ html:has(.room-window[open]) {overflow:hidden}
 .meme-list .card-meme {width:100%;flex:none}
 .sample-sound {color:#d8cdf9;border-top:1px solid #ffffff17;width:100%;margin-top:auto;display:flex;gap:8px;align-items:center;justify-content:center;min-height:42px;font-size:14px}
 .sample-sound:hover:enabled {background:#332c4b;color:white}
+
+/* A solid band always identifies the property family. The owner's separate
+   corner marker stays visible after purchase, mortgage and construction. */
+.board .tile[data-group] {
+  --stripe:.86cqi;
+  background:color-mix(in srgb,var(--color) 31%,#141122);
+  padding-bottom:calc(var(--stripe) + .09cqi)
+}
+.board .tile[data-group]::after {
+  border-bottom:var(--stripe) solid var(--color);
+  box-shadow:inset 0 0 0 .11cqi color-mix(in srgb,var(--color) 55%,transparent);
+  z-index:1
+}
+.board .tile[data-group]:is([data-edge=north],[data-edge=south]) {
+  grid-template-rows:5cqi minmax(0,1fr) 2.15cqi
+}
+.board .tile[data-group]:is([data-edge=north],[data-edge=south]) .price {
+  padding:0 0 .2cqi;color:color-mix(in srgb,var(--color) 40%,white)
+}
+.board .tile[data-group].same-group::after {
+  box-shadow:inset 0 0 0 .29cqi var(--color),inset 0 0 0 .42cqi #fff9
+}
+.board .tile[data-group].same-group:not(.occupied) .tile-photo {opacity:1;filter:saturate(.91) brightness(.93)}
+.board .tile[data-group].same-group {background:color-mix(in srgb,var(--color) 40%,#141122)}
+.board .tile .ownership {
+  right:.23cqi;top:.23cqi;z-index:3;display:grid;place-items:center;
+  width:1.88cqi;min-width:0;font-size:1.19cqi;line-height:1;color:#141123;
+  border:.15cqi solid #100c21;border-radius:.39cqi;font-weight:850;
+  box-shadow:0 0 0 .07cqi #ffffff8a,0 .16cqi .24cqi #0005
+}
+.board .tile .ownership:empty::before {
+  content:"";width:68%;height:68%;background:#16112b;
+  clip-path:polygon(0 43%,50% 0,100% 43%,91% 43%,91% 100%,60% 100%,60% 66%,40% 66%,40% 100%,9% 100%,9% 43%)
+}
+.board .tile.occupied.owner:is([data-edge=north],[data-edge=south]):has(.tile-tokens:not([data-count="1"])) .ownership {
+  top:auto;bottom:calc(var(--stripe, .36cqi) + .33cqi);right:.1cqi;width:1.41cqi;font-size:1cqi
+}
+.board .tile.occupied.owner:is([data-edge=east],[data-edge=west]):has(.tile-tokens:not([data-count="1"])) .ownership {
+  top:.16cqi;right:.12cqi;width:1.48cqi;font-size:1.02cqi
+}
+.board .tile.occupied.owner:is([data-edge=east],[data-edge=west]):has(.tile-tokens:not([data-count="1"])) .tile-tokens {
+  transform:translateX(-.6cqi)
+}
+.board .tile[data-group]:is([data-edge=east],[data-edge=west]):has(.multiline) .tile-tokens.crowded {--diameter:1.73cqi}
+.property-family {display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-bottom:14px}
+.property-family strong {display:flex;align-items:center;gap:8px;flex:0 0 100%;font-size:15px;margin-bottom:2px}
+.property-family strong::before {content:"";background:var(--family);width:15px;height:15px;border-radius:4px}
+.family-member {padding:7px 10px;border-radius:6px;border:1px solid #ffffff24;background:#1f1933;font-size:13px;font-weight:580;min-height:36px}
+.family-member:hover,.family-member:focus-visible {border-color:var(--family)}
+.family-member[aria-current] {opacity:1;background:color-mix(in srgb,var(--family) 28%,#19182d);color:white;border-color:var(--family)}
+.trade-property {border-left:5px solid var(--family);padding-left:7px}
+.deed-label {border-left-width:6px}
+.deed-preview {border-left-width:.9cqi}

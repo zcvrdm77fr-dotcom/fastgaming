@@ -1,5 +1,5 @@
-import { applyAction, joinRoom, makePlayer, makeRoom, playBotDecision } from './game.js?v=1.12.0';
-import { board, groups, groupTiles } from './board.js?v=1.12.0';
+import { applyAction, joinRoom, makePlayer, makeRoom, playBotDecision } from './game.js?v=1.13.0';
+import { board, groups, groupTiles } from './board.js?v=1.13.0';
 import { defaultOptions } from './options.js?v=1.11.0';
 
 const names = ['fasti', 'Hilla', 'Eetu', 'Nelli', 'Arttu'];
@@ -30,7 +30,7 @@ export function nextBot(game) {
 }
 
 function siblingsOwned(game, tile, owner) {
-  const family = tile.type === 'wellness' ? board.filter(t => t.type === tile.type) : groupTiles[tile.group];
+  const family = groupTiles[tile.group];
   return family?.filter(other => other.id !== tile.id && game.assets[other.id]?.owner === owner).length ?? 0;
 }
 

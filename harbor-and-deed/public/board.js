@@ -1,11 +1,11 @@
 export const groups = {
-  brown: { name: 'Ruonan alue', color: '#9d5e43', build: 50 },
-  sky: { name: 'Koulukortteli', color: '#65b9d1', build: 50 },
-  rose: { name: 'Vanhakaupunki', color: '#bb688e', build: 100 },
-  orange: { name: 'Länsirannat', color: '#e08a46', build: 100 },
-  red: { name: 'Ravintolakortteli', color: '#c8594d', build: 150 },
-  gold: { name: 'Kultarannan alue', color: '#e0b548', build: 150 },
-  blue: { name: 'Arvoasunnot', color: '#4566a6', build: 200 },
+  brown: { name: 'Ruonan alue', shade: 'Vihreä', color: '#47dd83', build: 50 },
+  sky: { name: 'Koulukortteli', shade: 'Vaaleansininen', color: '#49cfff', build: 50 },
+  rose: { name: 'Vanhakaupunki', shade: 'Pinkki', color: '#ff65cf', build: 100 },
+  orange: { name: 'Länsirannat', shade: 'Oranssi', color: '#ff932f', build: 100 },
+  red: { name: 'Ravintolakortteli', shade: 'Punainen', color: '#ff4b57', build: 150 },
+  gold: { name: 'Kultarannan alue', shade: 'Keltainen', color: '#ffe044', build: 150 },
+  blue: { name: 'Arvoasunnot', shade: 'Sininen', color: '#5978ff', build: 200 },
 };
 
 const property = (name, group, price, rents, short = name) =>
@@ -13,8 +13,7 @@ const property = (name, group, price, rents, short = name) =>
 const space = (name, type, symbol, extras = {}) => ({ name, short: name, type, symbol, ...extras });
 const transport = (name, short) => space(name, 'transport', '↝', { short, price: 200 });
 const utility = (name, symbol, short = name) => space(name, 'utility', symbol, { short, price: 150 });
-const wellness = (name, short = name) => space(name, 'wellness', '✚', { short, price: 250 });
-export const wellnessRent = count => Math.round(250 * count / 3);
+export const spaRent = 83;
 const post = () => space('Posti', 'post', '✉');
 const event = () => space('Yllätys', 'event', '✦');
 const fee = (name, amount, short = name) => space(name, 'fee', '€', { amount, short });
@@ -56,9 +55,9 @@ export const board = [
   event(),
   property('Rompan talo', 'blue', 400, [50, 200, 600, 1400, 1700, 2000]),
   post(),
-  wellness('Target Gym'),
-  wellness('Olefit'),
-  wellness('Naantalin kylpylä', 'Kylpylä'),
+  event(),
+  post(),
+  space('Naantalin kylpylä', 'wellness', '✚', { short: 'Kylpylä', price: 250, fixedRent: spaRent }),
   post(),
 ].map((tile, id) => ({ id, ...tile }));
 

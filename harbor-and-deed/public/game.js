@@ -1,4 +1,4 @@
-import { board, boardFor, groups, groupTiles, jailIndex, settings, route, stepFrom, wellnessRent, tokens, availableColor } from './board.js?v=1.12.0';
+import { board, boardFor, groups, groupTiles, jailIndex, settings, route, stepFrom, tokens, availableColor } from './board.js?v=1.13.0';
 import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.11.0';
 import { decksFor } from './cards.js?v=1.10.0';
 
@@ -155,8 +155,8 @@ export function rentFor(game, tile, diceTotal) {
   const asset = game.assets[tile.id];
   if (!asset || asset.mortgaged) return 0;
   if (roomOptions(game).noJailRent && findPlayer(game, asset.owner)?.jail != null) return 0;
+  if (tile.fixedRent) return tile.fixedRent;
   const matching = board.filter(other => other.type === tile.type && game.assets[other.id]?.owner === asset.owner);
-  if (tile.type === 'wellness') return wellnessRent(matching.length);
   if (tile.type === 'transport') return 25 * 2 ** (matching.length - 1);
   if (tile.type === 'utility') return diceTotal * (matching.length === 2 ? 10 : 4);
   if (asset.level) return tile.rents[asset.level];
@@ -205,6 +205,44 @@ function charge(game, player, amount, reason, creditor = null, continuation = 'l
 function checkDebt(game) {
   const player = activePlayer(game);
   if (game.phase === 'debt' && player.cash >= game.debt.amount) settle(game, player, game.debt);
+}
+
+// IDs 36 and 37 are now card spaces. Migrate once on loading a saved board,
+// without moving anyone or drawing a card for an old landing.
+export function retireGyms(game, now = Date.now()) {
+  const retired = [36, 37];
+  const pending = retired.includes(game.purchase) || retired.includes(game.auction?.tile);
+  const offered = game.offer && [game.offer.give,game.offer.take]
+    .some(side => side.deeds.some(id => retired.includes(id)));
+  if (!pending && !offered && !retired.some(id => game.assets[id])) return false;
+  game.now = now;
+  try {
+    for (const id of retired) {
+      const asset = game.assets[id];
+      if (!asset) continue;
+      const owner = findPlayer(game,asset.owner);
+      if (owner) {
+        const amount = asset.mortgaged ? 125 : 250;
+        owner.cash += amount;
+        addLog(game, owner.name + ' sai poistetusta kuntosalista hyvityksen ' + money(amount) + '.');
+      }
+      delete game.assets[id];
+    }
+    if (offered) {
+      game.offer = null;
+      addLog(game,'Poistettua kohdetta koskeva kauppatarjous raukesi.');
+    }
+    if (pending) {
+      game.purchase = null;
+      game.auction = null;
+      addLog(game,'Poistetun kohteen myynti päättyi ilman veloitusta.');
+      finishLanding(game);
+    }
+    if (game.phase === 'debt') checkDebt(game);
+    game.revision++;
+    game.sequence++;
+    return true;
+  } finally { delete game.now; }
 }
 
 function chooseKrouvi(game, player, give) {
