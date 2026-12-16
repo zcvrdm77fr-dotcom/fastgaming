@@ -1,10 +1,10 @@
-import { makeSounds, gameSounds, cardSound } from './sound.js?v=1.12.0';
+import { makeSounds, gameSounds, cardSound } from './sound.js?v=1.14.0';
 import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
-import { cardPhoto } from './art.js?v=1.10.0';
-import { decksFor } from './cards.js?v=1.10.0';
-import { applyAction, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.13.0';
-import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.13.0';
+import { cardPhoto } from './art.js?v=1.14.0';
+import { decksFor } from './cards.js?v=1.14.0';
+import { applyAction, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.14.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.14.0';
 import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, spaRent } from './board.js?v=1.13.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.11.0';
 
@@ -409,7 +409,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.13.0');
+  url.searchParams.set('v', '1.14.0');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -549,10 +549,11 @@ function applyState(state) {
       updateUrl();
     }
   }
+  const journey = pawnJourney(previous);
   const cues = gameSounds(previous,game,session?.playerId);
   const bot = previous?.players.find(p=>p.id === (previous.auction?.bidder ?? previous.turn))?.bot;
   for (const [i,cue] of cues.entries()) {
-    const delay = i && cues[0] === 'dice' && !(bot && fastBots) && !matchMedia('(prefers-reduced-motion: reduce)').matches ? .79 : i*.09;
+    const delay = i && cues[0] === 'dice' && !(bot && fastBots) && !matchMedia('(prefers-reduced-motion: reduce)').matches ? .80 + (journey?.duration ?? 0)/1000 : i*.09;
     sounds.play(cue,delay,Boolean(bot));
   }
   if (previous?.auction && !game.auction) {
@@ -564,7 +565,11 @@ function applyState(state) {
   }
   if (!previous) seenChat = game.chatId;
   if (!previous || previous.revision !== game.revision) {
-    renderBoard(previous);
+    // A spectator can receive a purchase, bid or turn change mid-hop.
+    // Finish this path against the latest snapshot unless a new roll takes over.
+    const inFlight = game.status === 'playing' && previous?.status === 'playing' &&
+      table.classList.contains('tossing') && previous.lastRoll?.id === game.lastRoll?.id;
+    if (!inFlight) renderBoard(previous,journey);
     renderStage();
     renderPlayers();
     renderOwnDeeds();
@@ -737,9 +742,10 @@ function renderStage() {
   timer.hidden = Boolean(localGame);
   description.after(timer);
   clock();
-  // Keep the next action out of the tab order until both dice land.
+  // Wait for dice and pawn before accepting a new decision.
   if (table.classList.contains('tossing')) {
-    title.textContent = turnPlayer.name + ' heittää';
+    const mover = playerFor(game.lastRoll?.player) ?? turnPlayer;
+    title.textContent = mover.name + (table.classList.contains('travelling') ? ' liikkuu' : ' heittää');
     return;
   }
 
@@ -993,9 +999,12 @@ function renderPlayers() {
 
 // Keep board data, abbreviated labels and prices in board.js. Alternate
 // maps may replace a space in place, so deck icons follow type, not index.
-const specialColors = { wellness: '#c398ff', transport: '#68dbd4', utility: '#bec8db' };
-const tileColor = tile => groups[tile.group]?.color ?? specialColors[tile.type];
-const groupLabel = group => groups[group].shade + ' · ' + groups[group].name;
+const tileOwner = tile => playerFor(game?.assets[tile.id]?.owner);
+const tileColor = tile => {
+  const owner = tileOwner(tile);
+  return owner ? pawnColor(owner).color : '#aaa';
+};
+const groupLabel = group => groups[group].name;
 const landmarks = {
   0: 'roll', 1: 'houses', 3: 'tree', 5: 'bus', 6: 'school', 7: 'home', 8: 'apartments',
   9: 'jail', 10: 'cafe', 11: 'anchor', 12: 'market', 13: 'market', 14: 'ferry', 15: 'tree',
@@ -1153,7 +1162,6 @@ function buildTiles() {
     element.dataset.edge = ['north','east','south','west'][Math.floor(step / 10)];
     element.dataset.landmark = tileIcon(tile);
     element.lang = 'fi';
-    if (tileColor(tile)) element.style.setProperty('--color', tileColor(tile));
     const picture = placeImage(tile, 'tile-photo');
     if (picture) {
       element.classList.add('photographic');
@@ -1191,7 +1199,8 @@ function fitLabels() {
 new ResizeObserver(fitLabels).observe(table);
 document.fonts.ready.then(fitLabels);
 
-function renderBoard(previous) {
+function renderBoard(previous, journey) {
+  stopRoll();
   hidePin();
   const nextBoard = boardFor(activeOptions().map);
   if (board !== nextBoard || !tileElements.length) {
@@ -1200,12 +1209,40 @@ function renderBoard(previous) {
     tileElements = buildTiles();
     fitLabels();
   }
+  // Keep the old pieces in their slots until the dice have landed.
+  if (!journey) renderTiles();
+  const dice = byId('dice');
+  const values = game?.lastRoll?.faces ?? game?.dice;
+  const rolled = previous && values && (game.lastRoll
+    ? previous.lastRoll?.id !== game.lastRoll.id
+    : !previous.dice || previous.doubles !== game.doubles || previous.dice.some((n,i) => n !== values[i]));
+  const demo = !game || game.status === 'lobby';
+  const toss = rolled && !(game.solo && fastBots && playerFor(game.lastRoll?.player)?.bot);
+  showDice(values ?? demoFaces, toss);
+  showTotal(values, toss, journey);
+  for (const type of deckTypes) byId(`${type}-deck`).classList.toggle('drawn', game?.card?.deck === type);
+  dice.disabled = !(demo || (myTurn() && game.phase === 'roll' && !table.classList.contains('tossing')));
+  const label = values ? 'Nopat ' + values.join(' ja ') : '';
+  dice.setAttribute('aria-label', demo ? 'Kokeile noppia' : dice.disabled ? label || 'Nopat' : 'Heitä noppia. ' + label);
+  const status = byId('board-status');
+  const statusText = game?.status === 'playing' && game.phase !== 'auction' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi','purchase','end','debt'].includes(game.phase))
+    ? playerFor(game.turn)?.name ?? ''
+    : '';
+  const activePlayer = playerFor(game?.turn);
+  const labelText = statusText ? statusText + ' on vuorossa' : '';
+  status.replaceChildren();
+  if (labelText && activePlayer) status.append(playerToken(activePlayer, 'token'));
+  if (labelText) status.append(node('span', '', labelText));
+  status.hidden = !statusText;
+}
+
+function renderTiles() {
   const viewed = byId('square-visitors');
   if (viewed && dialog.open) fillVisitors(viewed, Number(viewed.dataset.tile));
   board.forEach(tile => {
     const { element, pieces, marker } = tileElements[tile.id];
     const asset = game?.assets[tile.id];
-    const owner = playerFor(asset?.owner);
+    const owner = tileOwner(tile);
     const visitors = visitorsAt(tile.id);
     const group = tile.group ? ', ' + groupLabel(tile.group) : '';
     const detail = owner ? `, omistaja ${owner.name}${asset.mortgaged ? ', pantattu' : ''}` : '';
@@ -1221,9 +1258,18 @@ function renderBoard(previous) {
     element.classList.toggle('owner', Boolean(owner));
     marker.hidden = !owner;
     if (owner) {
-      marker.style.setProperty('--token', pawnColor(owner).color);
+      const color = pawnColor(owner).color;
+      element.style.setProperty('--color',color);
+      // The deep blue pawn is the one swatch requiring light text.
+      element.style.setProperty('--on-owner',color === '#4763f5' ? '#fff' : '#101010');
+      marker.style.setProperty('--token',color);
       marker.title = 'Omistaja · ' + owner.name;
       marker.textContent = asset.mortgaged ? 'M' : asset.level === 5 ? 'H' : asset.level || '';
+    } else {
+      element.style.removeProperty('--color');
+      element.style.removeProperty('--on-owner');
+      marker.style.removeProperty('--token');
+      marker.title = marker.textContent = '';
     }
     pieces.replaceChildren(...visitors.map(player => {
       const piece = playerToken(player, 'token');
@@ -1232,29 +1278,6 @@ function renderBoard(previous) {
       return piece;
     }));
   });
-  const dice = byId('dice');
-  const values = game?.lastRoll?.faces ?? game?.dice;
-  const rolled = previous && values && (game.lastRoll
-    ? previous.lastRoll?.id !== game.lastRoll.id
-    : !previous.dice || previous.doubles !== game.doubles || previous.dice.some((n,i) => n !== values[i]));
-  const demo = !game || game.status === 'lobby';
-  const toss = rolled && !(game.solo && fastBots && playerFor(game.lastRoll?.player)?.bot);
-  showDice(values ?? demoFaces, toss);
-  showTotal(values, toss);
-  for (const type of deckTypes) byId(`${type}-deck`).classList.toggle('drawn', game?.card?.deck === type);
-  dice.disabled = !(demo || (myTurn() && game.phase === 'roll' && !table.classList.contains('tossing')));
-  const label = values ? 'Nopat ' + values.join(' ja ') : '';
-  dice.setAttribute('aria-label', demo ? 'Kokeile noppia' : dice.disabled ? label || 'Nopat' : 'Heitä noppia. ' + label);
-  const status = byId('board-status');
-  const statusText = game?.status === 'playing' && game.phase !== 'auction' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi','purchase','end','debt'].includes(game.phase))
-    ? playerFor(game.turn)?.name ?? ''
-    : '';
-  const activePlayer = playerFor(game?.turn);
-  const labelText = statusText ? statusText + ' on vuorossa' : '';
-  status.replaceChildren();
-  if (labelText && activePlayer) status.append(playerToken(activePlayer, 'token'));
-  if (labelText) status.append(node('span', '', labelText));
-  status.hidden = !statusText;
 }
 
 function renderFeed(element, entries, chat) {
@@ -1420,12 +1443,12 @@ function optionSelect(label, id, entries, value) {
 const toggles = [
   ['privateRoom', 'Yksityinen huone', 'Liittyminen vaatii kutsulinkin. Jos poistat valinnan, huone ja vetäjän nimimerkki näkyvät avoimella listalla.'],
   ['allowBots', 'Salli botit · Beta', 'Lisää botteja aulassa. Yksinkin voi aloittaa, jolloin mukaan tulee botti.'],
-  ['doubleRent', 'Tuplavuokra koko väriryhmästä', 'Koko ryhmä tuplaa rakentamattoman kohteen vuokran.'],
+  ['doubleRent', 'Tuplavuokra koko alueesta', 'Koko ryhmä tuplaa rakentamattoman kohteen vuokran.'],
   ['vacationCash', 'Muumimaailman potti', 'Verot, sakot ja muut maksut pankille menevät pottiin, jonka ruudulle saapuva pelaaja saa.'],
   ['auctions', 'Huutokauppa', 'Ostamatta jätetty kohde huutokaupataan.'],
   ['noJailRent', 'Vuokrat tauolla vankilassa', 'Vankilassa oleva omistaja ei saa vuokraa.'],
   ['mortgage', 'Panttaus', 'Panttaamalla kohteen saa puolet hinnasta. Pantattu kohde ei kerää vuokraa.'],
-  ['evenBuild', 'Tasainen rakentaminen', 'Rakennukset ostetaan ja myydään tasaisesti väriryhmässä.'],
+  ['evenBuild', 'Tasainen rakentaminen', 'Rakennukset ostetaan ja myydään tasaisesti saman alueen tonteille.'],
   ['randomOrder', 'Arvo vuorojärjestys', 'Pelaajien järjestys arvotaan pelin alussa.'],
 ];
 
@@ -1517,7 +1540,7 @@ function deedList(tiles) {
     const handle = button('', () => viewTile(tile.id));
     const status = asset?.mortgaged ? 'Pantattu' : tile.fixedRent && asset ? 'Vuokra ' + euro(tile.fixedRent) : asset?.level === 5 ? 'Hotelli' : asset?.level ? `${asset.level} ${asset.level === 1 ? 'talo' : 'taloa'}` : tile.price ? euro(tile.price) : '';
     const title = node('span', 'deed-label', tile.name);
-    if (tileColor(tile)) title.style.setProperty('--deed-color', tileColor(tile));
+    title.style.setProperty('--deed-color', tileColor(tile));
     const thumb = placeImage(tile, 'place-thumb');
     if (thumb) handle.append(thumb);
     handle.append(title, node('span', 'deed-status', status));
@@ -1553,7 +1576,7 @@ function viewTile(id) {
   hidePin();
   const content = openDialog(tile.name);
   const band = node('div', 'deed-band');
-  if (tileColor(tile)) band.style.setProperty('--group', tileColor(tile));
+  band.style.setProperty('--group', tileColor(tile));
   const occupants = node('div','square-visitors');
   occupants.id = 'square-visitors';
   occupants.dataset.tile = id;
@@ -1567,6 +1590,9 @@ function viewTile(id) {
       const other = board[member.id];
       const selected = id === other.id;
       const chip = button(other.name, () => viewTile(other.id),'family-member', selected);
+      chip.style.setProperty('--family',tileColor(other));
+      const owner = tileOwner(other);
+      if (owner) chip.title = 'Omistaja · ' + owner.name;
       if (selected) chip.setAttribute('aria-current','true');
       row.append(chip);
     }
@@ -1627,7 +1653,7 @@ function viewTile(id) {
     rows.push(['Yksi yhtiö', '4 × silmäluku'], ['Molemmat yhtiöt', '10 × silmäluku']);
   }
   content.append(rateTable(rows));
-  if (tile.rents && activeOptions().doubleRent) content.append(node('p', '', 'Koko väriryhmän omistaminen tuplaa rakentamattoman tontin vuokran.'));
+  if (tile.rents && activeOptions().doubleRent) content.append(node('p', '', 'Koko alueen omistaminen tuplaa rakentamattoman tontin vuokran.'));
   if (!asset || asset.owner !== session?.playerId || !canManage()) return;
   const group = tile.group ? groupTiles[tile.group] : [];
   const levels = group.map(other => game.assets[other.id]?.level ?? 0);
@@ -1684,7 +1710,7 @@ function tradeDialog() {
       check.disabled = Boolean(tile.group && groupTiles[tile.group].some(other => game.assets[other.id]?.level));
       const asset = game.assets[tile.id];
       const labelEl = node('label', 'check');
-      if (tile.group) {
+      if (tile.price) {
         labelEl.classList.add('trade-property');
         labelEl.style.setProperty('--family',tileColor(tile));
       }
@@ -1815,7 +1841,7 @@ byId('rules-button').addEventListener('click', () => {
     ['Huutokauppa', 'Korota vähintään 10 €. Pikatarjous lähetetään heti. Voit myös kirjoittaa oman summan ja painaa Tarjoa. Luovu lopettaa osallistumisesi tähän huutokauppaan.'],
     ['Kerää vuokraa ja rakenna', 'Muiden pelaajien tontilla maksat vuokraa. Koko ryhmän tuplavuokra ja tasainen rakentaminen riippuvat huoneen asetuksista. Neljän talon jälkeen voit rakentaa hotellin.'],
     ['Käy kauppaa ja hanki rahaa', 'Tarjoa rahaa tai tontteja omalla vuorollasi. Rakennukset voi myydä puoleen hintaan. Panttaamalla saat puolet hinnasta, kun panttaus on sallittu huoneessa.'],
-    ['Väriryhmät', 'Alareunan raita kertoo kiinteistön ryhmän. Oikean yläkulman merkki näyttää omistajan värin. Avaa ruutu nähdäksesi kaikki saman ryhmän kiinteistöt.'],
+    ['Omistajien värit', 'Vapaat kohteet ovat harmaita. Kun pelaaja ostaa kohteen, ruutu saa hänen nappulansa värin. Ruutuun pysähtyvä vieras ei vaihda sen väriä. Avaa ruutu nähdäksesi omistajan ja saman alueen muut kiinteistöt.'],
     ['Naantalin kylpylä', spaRule],
     ['Taimon Krouvi', 'Posti- tai Yllätys-ruudussa sinulta voidaan pyytää 20 €. Jos annat rahat, saat 30 € takaisin jommankumman seuraavan oman vuorosi alussa. Jos kieltäydyt tai aika loppuu, menetät 75 € seuraavan oman vuorosi alussa. Tuplat eivät aikaista tapahtumaa.'],
     ['Voita peli', 'Velka maksetaan automaattisesti, kun rahaa on tarpeeksi. Maksamaton velka voi johtaa konkurssiin. Vuoron eri toiminnoille on 150 sekuntia ja huutokauppavuorolle 30 sekuntia. Viimeinen jäljelle jäänyt voittaa.'],
@@ -1824,26 +1850,126 @@ byId('rules-button').addEventListener('click', () => {
   content.append(rules);
 });
 
+// The server records only squares actually visited by the last throw. Rejoining
+// a room or receiving a chat update should never replay another player's move.
+function pawnJourney(before) {
+  if (before?.status !== 'playing' || game?.status !== 'playing' ||
+      document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      typeof table.animate !== 'function') return;
+  const roll = game.lastRoll;
+  const player = playerFor(roll?.player);
+  if (!player || player.bankrupt || (game.solo && fastBots && player.bot)) return;
+  const old = before.players.find(p => p.id === player.id);
+  const path = game.lastPath;
+  if (!old || !Array.isArray(path) || path.length < 2 || path[0] !== old.position ||
+      path.at(-1) !== player.position || !path.every(id => board[id])) return;
+  // A deferred jail payment can move a pawn without throwing the dice again.
+  if (roll.id === before.lastRoll?.id && old.position === player.position) return;
+  const steps = path.length - 1;
+  const jump = player.jail === 0;
+  const duration = Math.min(1480, steps * Math.max(100, 175 - 7*steps) + (jump ? 290 : 0)) + 105;
+  return { player, path, duration, jump };
+}
+
+let traveller;
+function movePawn({player, path, duration, jump}) {
+  const seat = String(player.seat);
+  const pieceAt = id => Array.from(tileElements[id].pieces.children).find(p => p.dataset.seat === seat);
+  const origin = pieceAt(path[0])?.getBoundingClientRect();
+  // Measure the real landing slot after the other pawns have made room for us.
+  renderTiles();
+  const destination = pieceAt(path.at(-1));
+  const box = table.getBoundingClientRect();
+  if (!origin?.width || !destination || !box.width) return finishRoll();
+  const units = 100 / box.width;
+  const midpoint = rect => ({
+    x:(rect.left + rect.width/2 - box.left)*units,
+    y:(rect.top + rect.height/2 - box.top)*units,
+  });
+  const landing = destination.getBoundingClientRect();
+  const points = path.map((id,i) => {
+    if (!i) return midpoint(origin);
+    if (i === path.length - 1) return midpoint(landing);
+    const {element} = tileElements[id];
+    const rect = element.getBoundingClientRect();
+    const point = midpoint(rect);
+    // Stay on the image row, leaving the names legible while passing them.
+    point.y -= rect.height*units*.19;
+    return point;
+  });
+  const frame = (p,offset,scale,tilt = 0) => ({
+    offset, transform:'translate3d(' + p.x + 'cqi,' + p.y + 'cqi,0) translate(-50%,-50%) rotate(' + tilt + 'deg) scale(' + scale + ')'
+  });
+  const end = 1 - 105/duration;
+  const interval = end / (points.length - 1 + (jump ? 2 : 0));
+  const frames = [frame(points[0],0,origin.width*units/4)];
+  for (let i=1; i<points.length; i++) {
+    const from = points[i-1], to = points[i];
+    const last = i === points.length-1;
+    const start = (i-1)*interval, stop = last ? end : i*interval;
+    const lift = last && jump ? 6 : Math.min(1.48,(stop-start)*duration*.011);
+    const lean = Math.sign(to.x-from.x)*9;
+    for (const t of [.25,.5,.75,1]) {
+      const height = 4*t*(1-t);
+      const point = {
+        x:from.x + (to.x-from.x)*t,
+        y:Math.max(2.4,from.y + (to.y-from.y)*t - height*lift),
+      };
+      frames.push(frame(point,start+(stop-start)*t,.94+.18*height,lean*height));
+    }
+  }
+  frames.push(frame(points.at(-1),1,landing.width*units/4));
+  table.classList.add('travelling');
+  stage.querySelector('h2').textContent = player.name + ' liikkuu';
+  destination.style.visibility = 'hidden';
+  traveller = playerToken(player,'moving-pawn');
+  table.append(traveller);
+  const flight = traveller.animate(frames,{duration,fill:'both'});
+  const movingPiece = traveller;
+  flight.onfinish = () => { if (traveller === movingPiece) finishRoll(); };
+  // Never leave controls locked if the browser suspends the animation.
+  settleTimer = setTimeout(finishRoll,duration+180);
+}
+
 let settleTimer = 0;
-function showTotal(values, toss) {
+function stopRoll() {
+  clearTimeout(settleTimer);
+  traveller?.remove();
+  traveller = null;
+  table.classList.remove('travelling','tossing');
+}
+function finishRoll() {
+  stopRoll();
+  if (game?.status === 'playing') {
+    renderBoard();
+    renderStage();
+    renderOffer();
+    queueBot();
+  }
+}
+function showTotal(values, toss, journey) {
   const total = byId('roll-total');
   total.hidden = !values;
   total.textContent = values ? String(values[0]+values[1]) : '';
-  if (!values || toss) {
-    clearTimeout(settleTimer);
+  if (!values || toss || journey) {
+    stopRoll();
     const moving = toss && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    table.classList.toggle('tossing', Boolean(moving));
-    if (moving) settleTimer = setTimeout(() => {
-      table.classList.remove('tossing');
-      if (game?.status === 'playing') {
-        renderBoard();
-        renderStage();
-        renderOffer();
-        queueBot();
-      }
-    }, 825);
+    if (moving || journey) {
+      table.classList.add('tossing');
+      settleTimer = setTimeout(() => {
+        if (!journey || document.hidden) return finishRoll();
+        try { movePawn(journey); }
+        catch (error) {
+          console.warn('Nappula siirrettiin ilman animaatiota.',error);
+          finishRoll();
+        }
+      }, moving ? 825 : 0);
+    }
   }
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && table.classList.contains('tossing')) finishRoll();
+});
 
 // A shared device uses the same rules as network rooms. Only the player
 // making the current decision controls the board. No online seat is needed.
@@ -2046,6 +2172,8 @@ function picture(card) {
 function drawCard(card) {
   // Refresh previously saved cards without changing their monetary result.
   if (card.image === 'pantti') card = decksFor(activeOptions().map).post.find(entry => entry.image === 'pantti');
+  const replacement = card.image === 'kkona-taksi' ? 'kkona-dippi' : card.image === 'kkona-vene' ? 'kkona-vaahto' : null;
+  if (replacement) card = decksFor(activeOptions().map).event.find(entry => entry.image === replacement);
   const item = node('article','card-drawn');
   const heading = node('div','meme-heading');
   heading.append(node('strong','',card.title));
@@ -2099,7 +2227,7 @@ function showDeck(type) {
   const list = node('div','meme-list');
   const cards = type ? decks[type] : [...decks.event,...decks.post];
   // Keep the new cards together in the preview only. Never sort the live deck.
-  const priority = card => card.image?.startsWith('kkona-') ? 0 : 1;
+  const priority = card => ['kkona-dippi','kkona-vaahto'].includes(card.image) ? -1 : card.image?.startsWith('kkona-') ? 0 : 1;
   for (const card of [...cards].sort((a,b) => priority(a) - priority(b))) {
     // The preview has no owner. Only a drawn card names the player's property.
     const preview = card.properties ? { ...card, text: card.text.replace(' {property}', '') } : card;

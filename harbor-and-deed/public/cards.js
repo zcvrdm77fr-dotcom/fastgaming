@@ -31,9 +31,9 @@ export const decks = {
     { title: 'Rompan muuttokeikka', text: 'Sohva ei mahtunut ovesta. Sait sen parvekkeelta sisään ja Rompalta 80 €.', cash: 80 },
     { title: 'Yöllinen taksikyyti', text: 'Heräsit taksissa. Olit jo kotipihassa, kun tilasit sen.', cash: -35 },
     krouvi,
-    { title: 'KKona-taksi', text: 'Tilasit kyydin Krouvilta. Romppa tuli ruohonleikkurilla. Mittari oli päällä jo kotipihassa.', cash: -35, image: 'kkona-taksi' },
+    { title: 'Nakepin iso dippi', text: 'Pyysit Romppaa tuomaan Nakepista ison dipin. Äijä tuli takas kymmenen litran ämpärin kans.', cash: -35, image: 'kkona-dippi' },
     { title: 'Kultarannan pitopalvelu', text: 'Kävelit kahen kopan kanssa väärään pihaan. Koko hallitus nous seisomaan.', cash: 100, image: 'kkona-juhlat' },
-    { title: 'KORNERI :DD', text: 'Pasi huus veneestä ”jätä mut seuraaval pysäkil”. Sä jätit. Hinaus makso.', cash: -120, image: 'kkona-vene' },
+    { title: 'Pasi, yks tippa!', text: 'Pasi kysy paljonko tiskiainetta laitetaan porealtaaseen. Sä tarkotit yhtä tippaa. Pasi yhtä pulloa. Kylpylä laskutti sua.', cash: -120, image: 'kkona-vaahto' },
   ],
   post: [
     { title: 'Vanhankaupungin torimyynti', text: 'Saat Naantalin Vanhankaupungin torimyynnistä 100 €.', cash: 100 },

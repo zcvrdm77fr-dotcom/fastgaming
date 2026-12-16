@@ -2,12 +2,12 @@
 // Each file is a grid of square photos with a fixed row count. Keep this independent
 // of deck indices so map-specific cards and shuffled games share the same art.
 const photos = new Map([
-  ["KKona-taksi", ["kkona", 0, 3, "Pukumies ajaa ruohonleikkuritaksia ja vetää kaveria peräkärryssä.", 2]],
+  ["Nakepin iso dippi", ["dippi-vaahto", 0, 2, "Pukumies dippaa yhtä ranskalaista valtavaan ämpärilliseen valkosipulikastiketta.", 1]],
   ["”Heitä toi pois”", ["kkona", 1, 3, "Pukumies hämmästelee pitkää panttikuittia palautusautomaatilla.", 2]],
   ["Live jäi päälle", ["kkona", 2, 3, "Pukumies ottaa nokoset eteisessä puhelimen kuvatessa.", 2]],
   ["Vielä yhen kerkee", ["kkona", 3, 3, "Pukumies vilkuttaa laiturilta lähtevälle laivalle.", 2]],
   ["Kultarannan pitopalvelu", ["kkona", 4, 3, "Pukumies kantaa kahta juomakoria puutarhajuhlissa.", 2]],
-  ["KORNERI :DD", ["kkona", 5, 3, "Pukumies istuu veneessä bussipysäkillä.", 2]],
+  ["Pasi, yks tippa!", ["dippi-vaahto", 1, 2, "Pukumies istuu vaahdon peittämässä porealtaassa tyhjä tiskiainepullo kädessään.", 1]],
   ["Presidentti Kultarannassa", ["yllatys", 0, 4, "Portinvartija esittelee Kultarannan porttia ja graniittitornia."]],
   ["Muumimaailman lipunmyynti", ["yllatys", 1, 4, "Lipunmyyjä on kietoutunut vaaleanpunaisiin pääsylippuihin."]],
   ["Naantalin Unikeonpäivät", ["yllatys", 2, 4, "Unikeko molskahtaa mereen tyyny päänsä päällä."]],
@@ -52,7 +52,7 @@ export function cardPhoto(title) {
   const scale = 1.035;
   const offset = (index, count) => 100 * (scale * (index + .5) - .5) / (count * scale - 1);
   return {
-    src: './memes/' + sheet + '.webp', alt, edited: sheet === 'kkona',
+    src: './memes/' + sheet + '.webp', alt, edited: sheet === 'kkona' || sheet === 'dippi-vaahto',
     size: (100 * cols * scale) + '% ' + (100 * rows * scale) + '%',
     position: offset(x,cols) + '% ' + offset(y,rows) + '%',
   };

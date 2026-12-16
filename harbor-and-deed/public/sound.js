@@ -3,7 +3,7 @@ const cardSounds = new Map([
   ['upi.webp','run'],['pantti','cans'],['miro','bruh'],['laptop','crash'],['found','coins'],
   ['charger','battery'],['krouvi','huh'],['loan','drop'],['repaid','coins'],['robbed','bruh'],
   ['pizza','gull'],['lokki.webp','gull'],['hirvi','horn'],['dj','scratch'],
-  ['kkona-taksi','motor'],['kkona-juhlat','banjo'],['kkona-vene','horn'],
+  ['kkona-dippi','splat'],['kkona-juhlat','banjo'],['kkona-vaahto','bubbles'],
   ['kkona-kuitti','cans'],['kkona-live','laugh'],['kkona-laiva','ship']
 ]);
 export function cardSound(card) {
@@ -134,7 +134,17 @@ export function makeSounds(enabled) {
       case 'laugh': [0,.115,.23].forEach((t,i)=>vowel(t,292-i*34,155,.22,720,1350));break;
       case 'bruh': knock(0,120);vowel(.025,146,59,.63,570,1120);break;
       case 'huh': vowel(0,150,445,.42,620,1310);break;
-      case 'motor': [0,.079,.158,.237].forEach((t,i)=>vowel(t,63+i*12,98,.19,340,710));honk(.31,310);break;
+      case 'splat':
+        note(0,535,92,.18,.27,'triangle');
+        note(.1,0,0,.26,.45,'noise',780);
+        note(.11,105,47,.34,.48);
+        note(.19,315,750,.105,.17);
+        break;
+      case 'bubbles':
+        note(0,0,0,.46,.24,'noise',1600);
+        [268,442,338,586,705,452,875].forEach((hz,i) => note(i*.065,hz,hz*1.82,.095,.2));
+        note(.48,540,95,.24,.31,'triangle');
+        break;
       case 'horn': honk(0,369);honk(.18,288);break;
       case 'ship': honk(0,122);honk(.04,154);break;
       case 'wah': vowel(0,247,182,.34,520,960);vowel(.19,185,92,.42,475,870);break;

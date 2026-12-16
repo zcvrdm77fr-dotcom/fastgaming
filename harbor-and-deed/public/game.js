@@ -1,6 +1,6 @@
 import { board, boardFor, groups, groupTiles, jailIndex, settings, route, stepFrom, tokens, availableColor } from './board.js?v=1.13.0';
 import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.11.0';
-import { decksFor } from './cards.js?v=1.10.0';
+import { decksFor } from './cards.js?v=1.14.0';
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -134,6 +134,7 @@ function finishLanding(game) {
 }
 
 function sendToJail(game, player) {
+  game.lastPath?.push(jailIndex);
   player.position = jailIndex;
   player.jail = 0;
   game.doubles = 0;
@@ -142,13 +143,23 @@ function sendToJail(game, player) {
   finishLanding(game);
 }
 
+// Preserve each step, including card detours, for all clients. Use deed IDs
+// instead of array offsets: some newer squares sit between older ones.
+function walk(game, player, count) {
+  game.lastPath ??= [player.position];
+  for (let i=0; i<Math.abs(count); i++) {
+    player.position = stepFrom(player.position, Math.sign(count));
+    game.lastPath.push(player.position);
+  }
+}
+
 function moveForward(game, player, count) {
   const next = route.indexOf(player.position) + count;
   if (next >= route.length) {
     player.cash += settings.salary;
     addLog(game, `${player.name} sai 200 €, kun ohitti LÄHTÖ-ruudun.`);
   }
-  player.position = route[next % route.length];
+  walk(game, player, count);
 }
 
 export function rentFor(game, tile, diceTotal) {
@@ -327,7 +338,7 @@ function drawCard(game, player, key, depth) {
     if (cost) return charge(game, player, cost, card.title);
   }
   if (Number.isInteger(card.move) || card.back) {
-    if (card.back) player.position = stepFrom(player.position, -card.back);
+    if (card.back) walk(game, player, -card.back);
     else moveForward(game, player, (route.indexOf(card.move) - route.indexOf(player.position) + route.length) % route.length || route.length);
     return land(game, player, depth + 1);
   }
@@ -363,6 +374,7 @@ function roll(game, player, rollDice) {
   const [first, second] = game.dice;
   // Keep the newest throw even after the turn ends, so a client that missed
   // a snapshot can animate it once. Chat and purchases never change this ID.
+  game.lastPath = [player.position];
   game.lastRoll = { id: (game.lastRoll?.id ?? 0) + 1, player: player.id, faces: game.dice.slice() };
   const isDouble = first === second;
   const total = first + second;
