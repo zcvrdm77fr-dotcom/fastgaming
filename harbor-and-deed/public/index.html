@@ -2,7 +2,7 @@
 <html lang="fi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#151222">
   <meta name="description" content="Pelaa Naantalin kiinteistöpeliä 1–5 bottia vastaan tai kavereiden kanssa.">
@@ -10,8 +10,8 @@
   <link rel="icon" href="./favicon.ico">
   <link rel="stylesheet" href="./shared/table.css?v=1">
   <script src="./shared/icons.js?v=1"></script>
-  <link rel="stylesheet" href="./style.css?v=1.11.1">
-  <script type="module" src="./app.js?v=1.11.1"></script>
+  <link rel="stylesheet" href="./style.css?v=1.12.0">
+  <script type="module" src="./app.js?v=1.12.0"></script>
 </head>
 <body>
   <main class="shell">
@@ -37,26 +37,6 @@
               </div>
             </div>
             </div>
-            <details class="harbor-panel" id="room-feed" open hidden>
-              <summary class="feed-summary"><span data-icon="history"></span>Tapahtumat ja chat <span class="unread" id="feed-unread" hidden></span><span data-icon="chevron"></span></summary>
-              <div class="feed-body">
-                <div class="tabs" role="tablist" aria-label="Huoneen viestit">
-                  <button type="button" id="activity-tab" role="tab" aria-controls="activity-pane" aria-selected="true"><span data-icon="history"></span>Tapahtumat</button>
-                  <button type="button" id="chat-tab" role="tab" aria-controls="chat-pane" aria-selected="false" tabindex="-1"><span data-icon="chat"></span>Chat <span class="unread" id="unread" hidden></span></button>
-                </div>
-                <div class="feed" id="activity-pane" role="tabpanel" aria-labelledby="activity-tab" tabindex="0">
-                  <div class="feed-items" id="activity" role="log" aria-label="Pelitapahtumat"></div>
-                </div>
-                <div class="feed" id="chat-pane" role="tabpanel" aria-labelledby="chat-tab" tabindex="0" hidden>
-                  <div class="feed-items" id="chat" role="log" aria-label="Huoneen chat"></div>
-                </div>
-                <form id="chat-form" class="chat-form" hidden>
-                  <label class="sr-only" for="chat-message">Viesti</label>
-                  <input id="chat-message" maxlength="280" placeholder="Älä jaa henkilötietoja…" autocomplete="off" required>
-                  <button class="button button-primary send-button" type="submit" aria-label="Lähetä viesti"><span data-icon="send"></span></button>
-                </form>
-              </div>
-            </details>
           </div>
         </div>
       </section>
@@ -69,6 +49,7 @@
         <button type="button" class="button button-outline deck-link" title="Posti" id="post-deck"><span data-icon="post"></span><strong></strong></button>
         <button id="directory-button" class="button button-outline" type="button" aria-label="Laudan ruudut" title="Laudan ruudut"><span data-icon="grid"></span><span>Laudan ruudut</span></button>
         <button id="rules-button" class="button button-outline" type="button" aria-label="Pelisäännöt" title="Pelisäännöt"><span data-icon="book"></span><span>Pelisäännöt</span></button>
+        <button id="sound" class="button button-outline" type="button" aria-label="Peliäänet" aria-pressed="true"></button>
         <button id="zoom" class="button button-outline" type="button" aria-label="Suurenna lautaa" title="Suurenna lautaa" aria-pressed="false"><span data-icon="zoom"></span></button>
         <button id="fullscreen" class="button button-outline" type="button" aria-label="Koko näyttö" title="Koko näyttö" aria-pressed="false" hidden><span data-icon="expand"></span></button>
       </div>
@@ -79,7 +60,9 @@
         <section class="panel stage" id="stage"></section>
         <section class="panel offer-panel" id="offer-panel" hidden></section>
         <section class="panel players-panel" id="players-panel" hidden>
-          <div class="panel-heading"><h2><span data-icon="users"></span>Pelaajat</h2><span class="counter" id="player-count"></span></div>
+          <div class="panel-heading"><h2><span data-icon="users"></span>Pelaajat <span class="counter" id="player-count"></span></h2>
+            <button type="button" class="history-launch" id="activity-open" aria-haspopup="dialog" aria-controls="activity-window"><span data-icon="history"></span>Tapahtumat</button>
+          </div>
           <div id="players" class="players"></div>
         </section>
         <section class="panel owned-panel" aria-labelledby="owned-title">
@@ -93,6 +76,35 @@
       </aside>
     </div>
   </main>
+  <button type="button" class="chat-launch" id="chat-open" aria-label="Avaa chat" title="Chat" aria-haspopup="dialog" aria-controls="chat-window" hidden>
+    <span data-icon="chat"></span><span class="unread" id="unread" hidden></span>
+  </button>
+  <dialog class="room-window" id="chat-window" aria-labelledby="chat-title">
+    <header class="dialog-head">
+      <h2 id="chat-title"><span data-icon="chat"></span>Chat</h2>
+      <button type="button" id="chat-turn" class="back-to-turn" hidden></button>
+      <button class="close-button" id="chat-close" type="button" aria-label="Sulje chat">×</button>
+    </header>
+    <div class="feed" id="chat-pane" tabindex="0">
+      <div class="feed-items" id="chat" role="log" aria-label="Huoneen chat"></div>
+    </div>
+    <form id="chat-form" class="chat-form">
+      <label class="sr-only" for="chat-message">Viesti</label>
+      <input id="chat-message" maxlength="280" placeholder="Kirjoita viesti…" autocomplete="off" required>
+      <button class="button button-primary send-button" type="submit" aria-label="Lähetä viesti"><span data-icon="send"></span></button>
+      <p class="chat-error" id="chat-error" role="alert"></p>
+    </form>
+  </dialog>
+  <dialog class="room-window" id="activity-window" aria-labelledby="activity-title">
+    <header class="dialog-head">
+      <h2 id="activity-title"><span data-icon="history"></span>Tapahtumat</h2>
+      <button type="button" id="activity-turn" class="back-to-turn" hidden></button>
+      <button class="close-button" id="activity-close" type="button" aria-label="Sulje tapahtumat">×</button>
+    </header>
+    <div class="feed" id="activity-pane" tabindex="0">
+      <div class="feed-items" id="activity" role="log" aria-label="Pelitapahtumat"></div>
+    </div>
+  </dialog>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <header class="dialog-head"><h2 id="dialog-title"></h2><button class="close-button" id="dialog-close" type="button" aria-label="Sulje ikkuna">×</button></header>
     <div id="dialog-content" class="dialog-content"></div>

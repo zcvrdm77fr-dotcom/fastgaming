@@ -86,16 +86,27 @@ export function tilePosition(tileId) {
   return [edgeLength * 4 - id + 1, 1];
 }
 
+// Keep the first eight defaults distinct. Older saves only have a seat.
 export const tokens = [
-  { icon: '⚓︎', name: 'Ankkuri', color: '#246653' },
-  { icon: '✦', name: 'Pohjantähti', color: '#ae4935' },
-  { icon: '⛵︎', name: 'Purjevene', color: '#345788' },
-  { icon: '☀︎', name: 'Aurinko', color: '#8a581e' },
-  { icon: '◆', name: 'Merilasi', color: '#774c78' },
-  { icon: '♜', name: 'Torni', color: '#655544' },
-  { icon: '●', name: 'Poiju', color: '#2d707d' },
-  { icon: '▲', name: 'Viiri', color: '#995a53' },
+  {name:'Lime', color:'#b6e546'},
+  {name:'Taivaansininen', color:'#49b9ff'},
+  {name:'Pinkki', color:'#ff5995'},
+  {name:'Keltainen', color:'#ffcf38'},
+  {name:'Violetti', color:'#9871ff'},
+  {name:'Turkoosi', color:'#22dbb2'},
+  {name:'Oranssi', color:'#ff883f'},
+  {name:'Vaalea', color:'#f2f3ff'},
+  {name:'Punainen', color:'#f04348'},
+  {name:'Sininen', color:'#4763f5'},
+  {name:'Vihreä', color:'#34b953'},
+  {name:'Lila', color:'#df8dfb'},
 ];
+
+export const tokenIndex = player => player.color ?? player.seat;
+export const availableColor = (players, desired) => {
+  const free = index => !players.some(player => tokenIndex(player) === index);
+  return free(desired) ? desired : tokens.findIndex((_, index) => free(index));
+};
 
 export const settings = { startingCash: 1500, salary: 200, bail: 50, maxPlayers: 8, turnSeconds: 150, bidSeconds: 30 };
 export const jailIndex = board.findIndex(tile => tile.type === 'jail');

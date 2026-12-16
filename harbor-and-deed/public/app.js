@@ -1,10 +1,11 @@
+import { makeSounds, gameSounds, cardSound } from './sound.js?v=1.12.0';
 import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
 import { cardPhoto } from './art.js?v=1.10.0';
 import { decksFor } from './cards.js?v=1.10.0';
-import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.11.0';
-import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.11.0';
-import { boardFor, groups, groupTiles, settings, tilePosition, tokens, route, wellnessRent } from './board.js?v=1.11.0';
+import { applyAction, joinRoom, makePlayer, makeRoom } from './game.js?v=1.12.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.12.0';
+import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, wellnessRent } from './board.js?v=1.12.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.11.0';
 
 
@@ -34,6 +35,7 @@ let demoFaces = [3, 5];
 function previewDice() {
   const values = crypto.getRandomValues(new Uint32Array(2));
   demoFaces = Array.from(values, n => 1 + n % 6);
+  sounds.play('dice');
   showDice(demoFaces, true);
   byId('dice').setAttribute('aria-label', 'Kokeile noppia. Nopat ' + demoFaces.join(' ja '));
   showTotal(demoFaces, true);
@@ -55,7 +57,7 @@ document.addEventListener('fullscreenchange', () => {
   fullscreen.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)));
 });
 
-const pages = location.hostname.endsWith('.github.io');
+const pages = location.hostname.endsWith('.github.io') || location.hostname === 'nlimonopoly.space';
 const apiBase = pages ? 'https://dlejaaorjeemvbxwgdvr.supabase.co/functions/v1/harbor-rooms'
   : location.pathname.startsWith('/harbor-and-deed/') ? '/harbor-and-deed' : '';
 const roomCodePattern = /^[A-F0-9]{12}$/;
@@ -82,13 +84,29 @@ let game = null;
 let online = [];
 let streamController;
 let streamStatus = 'offline';
-let activeTab = 'activity';
 let seenChat = 0;
 let actionPending = false;
 let manualJoin = false;
 let toastTimer;
 let clockOffset = 0;
 let fastBots = load('harbor-fast-bots') === true;
+
+const sounds = makeSounds(load('harbor-sound',true) !== false);
+const speaker = byId('sound');
+function renderSpeaker() {
+  const on = sounds.enabled();
+  const waves = on ? 'M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14' : 'M16 9l6 6m0-6-6 6';
+  speaker.innerHTML = '<svg aria-hidden="true" class="symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z' + waves + '"/></svg>';
+  speaker.setAttribute('aria-pressed',String(on));
+  speaker.title = on ? 'Mykistä peliäänet' : 'Ota peliäänet käyttöön';
+}
+renderSpeaker();
+document.addEventListener('click',sounds.unlock,true);
+document.addEventListener('keydown',sounds.unlock,true);
+speaker.addEventListener('click', () => {
+  save('harbor-sound', sounds.toggle(), true);
+  renderSpeaker();
+});
 
 function load(key, persistent = false) {
   const cache = cachesByStorage[Number(persistent)];
@@ -311,6 +329,7 @@ function clearSeat(message, keepCode = false) {
   game = null;
   online = [];
   seenChat = 0;
+  chatInput.value = chatError.textContent = '';
   updateUrl();
   renderEverything();
   if (message) notice(message);
@@ -360,7 +379,7 @@ function roomForm(joining) {
     const token = load(key) ?? randomHex(32);
     save(key, token);
     const path = joining ? `/api/rooms/${target}/join` : '/api/rooms';
-    const data = { name: name.input.value.trim(), invite };
+    const data = { name: name.input.value.trim(), invite, color: selectedColor };
     if (!pages) data.token = token;
     if (!joining) data.options = { ...defaultOptions, allowBots: false };
     const result = await request(path, { data, token });
@@ -371,6 +390,9 @@ function roomForm(joining) {
     save('harbor-name', name.input.value.trim());
     updateUrl();
     applyState(result.state);
+    if (me() && tokenIndex(me()) !== selectedColor) {
+      notice('Valittu väri oli varattu. Sait värin ' + pawnColor(me()).name + '. Voit vaihtaa väriä aulassa.');
+    }
     void connect();
   }
 
@@ -379,14 +401,15 @@ function roomForm(joining) {
   person.innerHTML = icon('person');
   name.row.append(person);
   name.input.classList.add('name-input');
-  form.prepend(name.row, remember);
+  const colors = palettePicker(selectedColor, i => { selectedColor = i; });
+  form.prepend(name.row, colors, remember);
   if (joining && !code) form.prepend(roomCode.row);
   return form;
 }
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.11.1');
+  url.searchParams.set('v', '1.12.0');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -526,6 +549,17 @@ function applyState(state) {
       updateUrl();
     }
   }
+  const cues = gameSounds(previous,game,session?.playerId);
+  const bot = previous?.players.find(p=>p.id === (previous.auction?.bidder ?? previous.turn))?.bot;
+  for (const [i,cue] of cues.entries()) {
+    const delay = i && cues[0] === 'dice' && !(bot && fastBots) && !matchMedia('(prefers-reduced-motion: reduce)').matches ? .79 : i*.09;
+    sounds.play(cue,delay,Boolean(bot));
+  }
+  if (previous?.auction && !game.auction) {
+    const id = previous.auction.tile;
+    const winner = playerFor(game.assets[id]?.owner);
+    notice(winner ? winner.name + ' voitti huutokaupan · ' + board[id].name : board[id].name + ' jäi ilman tarjouksia.');
+  }
   if (!previous) seenChat = game.chatId;
   if (!previous || previous.revision !== game.revision) {
     renderBoard(previous);
@@ -537,8 +571,8 @@ function applyState(state) {
   }
   if (!previous || previous.chatId !== game.chatId) renderFeed(byId('chat'), game.chat, true);
   renderConnection();
-  renderTabs();
-  if (!previous) byId('activity-pane').scrollTop = byId('activity-pane').scrollHeight;
+  renderRoomTools();
+  markChatRead();
 }
 
 function clock() {
@@ -613,7 +647,7 @@ function renderStage() {
       const stored = localSave(sharedKey);
       if (stored?.status === 'playing') support.append(button('Jatka paikallispeliä', () => setLocal(stored)));
     }
-    primary.querySelector('form button').insertAdjacentHTML('afterbegin', icon(joining ? 'key' : 'plus'));
+    primary.querySelector('form button[type=submit]').insertAdjacentHTML('afterbegin', icon(joining ? 'key' : 'plus'));
     return;
   }
 
@@ -637,6 +671,14 @@ function renderStage() {
       const content = openDialog('Liity kameralla');
       content.append(qr, node('p', 'qr-info', 'Skannaa koodi puhelimella ja valitse Liity huoneeseen.'));
     }));
+    if (current) {
+      const unavailable = game.players.filter(p => p !== current).map(tokenIndex);
+      primary.append(palettePicker(tokenIndex(current), index => {
+        if (actionPending) return false;
+        void act('color', {color:index}).catch(() => {});
+        return false; // Only the confirmed room state changes the displayed colour.
+      }, unavailable));
+    }
     primary.append(link.row, tools);
     if (hosting) {
       rollAction.replaceChildren(actionButton('Aloita peli', 'start', {
@@ -657,7 +699,7 @@ function renderStage() {
     title.textContent = game.winner === game.host ? 'Voitit pelin!' : 'Putosit pelistä';
     if (game.winner && game.winner !== game.host) description.textContent = playerFor(game.winner).name + ' voitti pelin.';
     primary.append(button('Pelaa uudelleen', () => {
-      const restart = createSolo(current.name, game.players.length - 1);
+      const restart = createSolo(current.name, game.players.length - 1, Date.now(), tokenIndex(current));
       clearSeat();
       startSolo(restart);
     }, 'button button-primary'));
@@ -709,7 +751,7 @@ function renderStage() {
       );
     } else description.textContent = turnPlayer.name + ' miettii, antaako 20 €.';
   } else if (game.phase === 'auction') {
-    title.textContent = 'Huutokauppa';
+    title.textContent = 'Huutokauppa · ' + board[game.auction.tile].name;
     showAuction(rollAction, current, timer);
   } else if (game.phase === 'roll') {
     description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : '';
@@ -747,15 +789,131 @@ function renderStage() {
   }
 }
 
-const playerColors = ['#76d7e2','#ffc94d','#eb83b4','#b0dc68','#b396ff','#fc8b6a','#69e0b0','#91aeff'];
-const tokenIcons = ['anchor', 'star', 'sail', 'sun', 'gem', 'tower', 'buoy', 'flag'];
-function playerToken(seat, className) {
-  const piece = node('span', className);
-  piece.innerHTML = icon(tokenIcons[seat]);
-  piece.style.setProperty('--token', playerColors[seat]);
+const pawnColor = player => tokens[tokenIndex(player)];
+function pawn(index, className = '') {
+  const piece = node('span', 'pawn ' + className);
+  piece.style.setProperty('--token', tokens[index].color);
   piece.setAttribute('aria-hidden', 'true');
   return piece;
 }
+function playerToken(player, className) {
+  const piece = pawn(tokenIndex(player), className);
+  piece.title = player.name + ' · ' + pawnColor(player).name;
+  return piece;
+}
+
+// The same colour follows a player through seat changes, trades and reconnects.
+let selectedColor = 0;
+function palettePicker(selected, onPick, unavailable = [], label = 'Nappulan väri') {
+  const box = node('div', 'pawn-picker');
+  box.setAttribute('role','group');
+  box.setAttribute('aria-label', label);
+  const title = node('div','picker-title',label);
+  const current = node('span','',tokens[selected].name);
+  title.append(current);
+  const swatches = node('div','swatches');
+  const choices = tokens.map(({name},index) => {
+    const taken = unavailable.includes(index);
+    const caption = name + (taken ? ' · varattu' : '');
+    const option = button('', () => {
+      if (selected === index) return;
+      if (onPick(index) === false) return;
+      selected = index;
+      current.textContent = name;
+      choices.forEach((choice,i) => choice.setAttribute('aria-pressed',String(i === index)));
+    }, 'swatch', taken);
+    option.setAttribute('aria-label',caption);
+    option.setAttribute('aria-pressed',String(index === selected));
+    option.title = caption;
+    option.append(pawn(index));
+    swatches.append(option);
+    return option;
+  });
+  box.append(title,swatches);
+  return box;
+}
+
+const actingId = () => game?.auction?.bidder ?? game?.turn;
+const visitorsAt = id => game && game.status !== 'lobby'
+  ? game.players.filter(p => !p.bankrupt && p.position === id) : [];
+const squareName = id => ['event','post'].includes(board[id].type)
+  ? board[id].name + ' · ruutu ' + (route.indexOf(id)+1) : board[id].name;
+
+function fillVisitors(list, id) {
+  const people = visitorsAt(id);
+  list.hidden = !people.length;
+  list.replaceChildren();
+  if (!people.length) return;
+  list.append(node('strong','visitors-title','Tässä ruudussa'));
+  for (const player of people) {
+    const line = node('span','visitor');
+    line.append(playerToken(player,'visitor-face'),node('span','',player.name));
+    if (player.id === actingId()) line.append(node('small','','Vuorossa'));
+    list.append(line);
+  }
+}
+
+// A callout is anchored to the actual square, even with a zoomed board.
+const pin = node('div','location-pin');
+pin.hidden = true;
+pin.setAttribute('role','status');
+let pinTarget, pinTimeout;
+function hidePin() {
+  clearTimeout(pinTimeout);
+  pinTimeout = null;
+  pin.hidden = true;
+  if (pinTarget) {
+    pinTarget.classList.remove('located');
+    pinTarget = null;
+  }
+}
+function showPin(id, who = null, jump = false) {
+  hidePin();
+  const visitors = visitorsAt(id);
+  if (!visitors.length) return;
+  const {element,pieces} = tileElements[id];
+  const selected = who ? visitors.find(p => p.id === who) : null;
+  const accent = pawnColor(selected ?? visitors[0]).color;
+  element.style.setProperty('--locate',accent);
+  pinTarget = element;
+  element.classList.add('located');
+  for (const piece of pieces.children) {
+    piece.classList.toggle('pin-selected', Boolean(selected) && piece.dataset.seat === String(selected.seat));
+  }
+  if (jump) {
+    element.scrollIntoView({block:'center', inline:'center',
+      behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+  pin.replaceChildren();
+  pin.style.setProperty('--locate',accent);
+  pin.append(node('strong','pin-title',squareName(id)));
+  for (const p of visitors) {
+    const person = node('span', 'pin-person' + (p.id === who ? ' selected' : ''));
+    person.append(playerToken(p,'visitor-face'),node('span','',p.name));
+    pin.append(person);
+  }
+  if (!pin.parentElement) table.append(pin);
+  pin.hidden = false;
+  const edge = element.dataset.edge;
+  const x = element.offsetLeft, y = element.offsetTop;
+  const w = element.offsetWidth, h = element.offsetHeight;
+  const dx = (w-pin.offsetWidth)/2, dy = (h-pin.offsetHeight)/2;
+  const left = edge === 'west' ? x+w+6 : edge === 'east' ? x-pin.offsetWidth-6 : x+dx;
+  const top = edge === 'north' ? y+h+6 : edge === 'south' ? y-pin.offsetHeight-6 : y+dy;
+  pin.style.left = Math.max(2,Math.min(table.clientWidth-pin.offsetWidth-2,left))+'px';
+  pin.style.top = Math.max(2,Math.min(table.clientHeight-pin.offsetHeight-2,top))+'px';
+  if (jump) pinTimeout = setTimeout(hidePin, 3300);
+}
+function connectLocator(control, id, playerId = null) {
+  const show = () => { if (!pinTimeout || playerId) showPin(id,playerId); };
+  control.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') show(); });
+  control.addEventListener('focus', () => { if (control.matches(':focus-visible')) show(); });
+  const leave = () => { if (!pinTimeout) hidePin(); };
+  control.addEventListener('pointerleave', leave);
+  control.addEventListener('blur', leave);
+}
+document.addEventListener('keydown', event => {if (event.key === 'Escape') hidePin();});
+window.addEventListener('resize',hidePin);
 
 function renderPlayers() {
   const list = byId('players');
@@ -764,10 +922,18 @@ function renderPlayers() {
   byId('players-panel').hidden = !game;
   byId('player-count').textContent = game?.status === 'lobby' ? `${players.length} / ${activeOptions().maxPlayers}` : players.length;
   for (const player of players) {
-    const info = tokens[player.seat];
-    const row = node('div', `player${game.turn === player.id ? ' is-turn' : ''}${player.bankrupt ? ' is-out' : ''}`);
-    const avatar = playerToken(player.seat, 'player-icon');
-    avatar.title = info.name;
+    const info = pawnColor(player);
+    const playing = game.status !== 'lobby' && !player.bankrupt;
+    const find = () => showPin(player.position,player.id,true);
+    const row = node('div', `player${actingId() === player.id ? ' is-turn' : ''}${player.bankrupt ? ' is-out' : ''}`);
+    row.style.setProperty('--player-color',info.color);
+    const avatar = playing ? button('',find,'find-player') : node('span','player-avatar');
+    avatar.append(playerToken(player,'player-icon'));
+    avatar.title = playing ? 'Näytä laudalla · ' + player.name + ' · ' + info.name : info.name;
+    if (playing) {
+      avatar.setAttribute('aria-label',avatar.title);
+      connectLocator(avatar,player.position,player.id);
+    }
     const infoBlock = node('div');
     const name = node('div', 'player-name');
     const display = node('strong', '', player.name);
@@ -783,6 +949,13 @@ function renderPlayers() {
       name.append(crown);
     }
     infoBlock.append(name);
+    if (playing) {
+      const place = button(squareName(player.position), find, 'player-location');
+      place.setAttribute('aria-label', player.name + ' · ' + squareName(player.position) + ' · Näytä laudalla');
+      place.title = 'Näytä laudalla';
+      connectLocator(place, player.position, player.id);
+      infoBlock.append(place);
+    }
     if (game.status === 'lobby' || player.bankrupt) {
       const details = [player.bankrupt ? 'Pudonnut' : player.bot ? 'Botti' : player.id === game.host ? 'Vetäjä' : ''];
       if (player.id === session?.playerId) details.push('Sinä');
@@ -881,20 +1054,46 @@ function showAuction(container, current, timer) {
   const auction = game.auction;
   const next = playerFor(auction.bidder);
   const leader = playerFor(auction.leader);
-  const bidding = next?.id === current?.id;
+  const bidding = next.id === current?.id;
+  const tile = board[auction.tile];
+  const minimum = auction.bid + 10;
   container.className = 'auction-sheet';
   const head = node('div','auction-head');
-  head.append(node('strong','','Huutokauppa'),timer);
-  const amount = node('div','auction-price');
-  amount.append(node('strong','',euro(auction.bid)),node('span','',leader ? 'Johdossa ' + leader.name : 'Ei tarjouksia'));
-  container.append(head, deedPreview(board[auction.tile]), amount,
-    node('p','bidder',bidding ? (localGame && !game.solo ? next.name + ', tee tarjous' : 'Sinun tarjousvuorosi') : 'Tarjousvuorossa ' + next.name));
+  head.append(node('strong','','Huutokauppa'),node('span','',auction.bidders.length + ' mukana'),timer);
+  const item = deedPreview(tile);
+  const title = node('span','auction-item');
+  title.append(node('strong','',tile.name),node('small','','Ostohinta ' + euro(tile.price)));
+  item.querySelector('strong').replaceWith(title);
+  const offer = node('div','auction-price');
+  offer.setAttribute('aria-live','polite');
+  const standing = node('div','standing');
+  if (leader) {
+    standing.append(playerToken(leader,'auction-face'),node('span','',leader.name));
+  }
+  offer.append(node('span','',leader ? 'Korkein tarjous' : 'Avaustarjous'),node('strong','',euro(leader ? auction.bid : minimum)),standing);
+  const turn = node('div','bidder');
+  const personal = bidding && (!localGame || game.solo);
+  turn.append(playerToken(next,'auction-face'),
+    node('strong','',personal ? 'Sinun tarjousvuorosi' : 'Vuorossa ' + next.name),
+    node('span','','Saldo ' + euro(next.cash)));
+  container.append(head, item, offer, turn);
   if (!bidding) return;
+  const pass = actionButton('Luovu', 'passBid');
+  pass.title = 'Poistu tästä huutokaupasta';
+  pass.setAttribute('aria-label','Luovu huutokaupasta');
+  if (current.cash < minimum) {
+    const insufficient = node('div','cannot-bid');
+    insufficient.append(node('span','','Saldo ei riitä. Vähimmäistarjous on ' + euro(minimum) + '.'),pass);
+    container.append(insufficient);
+    return;
+  }
   const quick = node('div','quick-bids');
   for (const increment of [10, 50, 100]) {
     const value = auction.bid + increment;
-    const choice = actionButton(euro(value), 'bid', { details: { amount: value }, disabled: value > current.cash });
-    choice.append(node('small','','+' + euro(increment)));
+    const choice = actionButton('', 'bid', { details: { amount: value }, disabled: value > current.cash });
+    choice.append(node('small','',leader ? '+' + euro(increment) : 'Tarjoa'),node('strong','',euro(value)));
+    choice.setAttribute('aria-label','Tarjoa ' + euro(value));
+    choice.title = 'Tarjoa heti ' + euro(value);
     quick.append(choice);
   }
   const bid = node('input');
@@ -902,15 +1101,24 @@ function showAuction(container, current, timer) {
   bid.id = 'bid-amount';
   bid.required = true;
   bid.inputMode = 'numeric';
-  bid.min = auction.bid + 10;
+  bid.min = minimum;
   bid.max = current.cash;
-  bid.value = bid.min;
+  bid.value = minimum;
   bid.setAttribute('aria-label', 'Oma tarjous euroina');
+  const balance = node('p','bid-balance');
+  const update = () => {
+    const amount = bid.valueAsNumber;
+    const valid = Number.isSafeInteger(amount) && amount >= minimum && amount <= current.cash;
+    balance.textContent = valid ? 'Voiton jälkeen sinulle jää ' + euro(current.cash - amount)
+      : 'Tarjoa kokonaisin euroin ' + euro(minimum) + ' – ' + euro(current.cash);
+    controls.submit.disabled = !valid;
+  };
   const controls = formWithSubmit('Tarjoa', () => act('bid', { amount: bid.valueAsNumber }));
   controls.form.prepend(bid);
-  controls.submit.disabled = bid.disabled = current.cash < auction.bid + 10;
-  controls.form.append(actionButton('Ohita', 'passBid'));
-  container.append(quick, controls.form);
+  controls.form.append(pass);
+  bid.addEventListener('input',update);
+  update();
+  container.append(quick, controls.form, balance);
 }
 
 let tileElements = [];
@@ -927,6 +1135,7 @@ function buildTiles() {
     const tile = board[id];
     const element = button('', () => viewTile(tile.id), `tile ${tileStyle[tile.type] ?? tile.type}${step % 10 === 0 ? ' corner' : ''}`);
     element.style.gridArea = tilePosition(tile.id).join(' / ');
+    connectLocator(element,tile.id);
     element.dataset.type = tile.type;
     element.dataset.edge = ['north','east','south','west'][Math.floor(step / 10)];
     element.dataset.landmark = tileIcon(tile);
@@ -970,6 +1179,7 @@ new ResizeObserver(fitLabels).observe(table);
 document.fonts.ready.then(fitLabels);
 
 function renderBoard(previous) {
+  hidePin();
   const nextBoard = boardFor(activeOptions().map);
   if (board !== nextBoard || !tileElements.length) {
     for (const tile of tileElements) tile.element.remove();
@@ -977,30 +1187,34 @@ function renderBoard(previous) {
     tileElements = buildTiles();
     fitLabels();
   }
-  const playing = game?.status === 'playing' || game?.status === 'finished';
+  const viewed = byId('square-visitors');
+  if (viewed && dialog.open) fillVisitors(viewed, Number(viewed.dataset.tile));
   board.forEach(tile => {
     const { element, pieces, marker } = tileElements[tile.id];
     const asset = game?.assets[tile.id];
     const owner = playerFor(asset?.owner);
-    const visitors = playing ? game.players.filter(player => !player.bankrupt && player.position === tile.id) : [];
+    const visitors = visitorsAt(tile.id);
     const detail = owner ? `, omistaja ${owner.name}${asset.mortgaged ? ', pantattu' : ''}` : '';
     const occupants = visitors.length ? `, pelaajat ${visitors.map(player => player.name).join(', ')}` : '';
     const price = element.querySelector('.price')?.textContent;
     element.setAttribute('aria-label', `${tile.name}${price ? `, ${price}` : ''}${detail}${occupants}`);
-    element.title = tile.name + detail;
-    element.classList.toggle('active-tile', visitors.some(player => player.id === game?.turn));
+    if (visitors.length) element.removeAttribute('title');
+    else element.title = tile.name + detail;
+    element.classList.toggle('active-tile', visitors.some(player => player.id === actingId()));
     element.classList.toggle('occupied', visitors.length > 0);
+    pieces.dataset.count = visitors.length;
     pieces.classList.toggle('crowded', visitors.length > 4);
     element.classList.toggle('owner', Boolean(owner));
-    marker.hidden = !owner;
+    marker.hidden = !owner || (!asset.mortgaged && !asset.level);
     if (owner) {
-      marker.style.setProperty('--token', playerColors[owner.seat]);
-      element.style.setProperty('--owner', playerColors[owner.seat]);
-      marker.textContent = asset.mortgaged ? 'M' : asset.level === 5 ? 'H' : asset.level || '•';
+      marker.style.setProperty('--token', pawnColor(owner).color);
+      element.style.setProperty('--owner', pawnColor(owner).color);
+      marker.textContent = asset.mortgaged ? 'M' : asset.level === 5 ? 'H' : asset.level || '';
     }
     pieces.replaceChildren(...visitors.map(player => {
-      const piece = playerToken(player.seat, 'token');
-      piece.title = player.name;
+      const piece = playerToken(player, 'token');
+      piece.dataset.seat = String(player.seat);
+      piece.classList.toggle('current-pawn',actingId() === player.id);
       return piece;
     }));
   });
@@ -1024,7 +1238,7 @@ function renderBoard(previous) {
   const activePlayer = playerFor(game?.turn);
   const labelText = statusText ? statusText + ' on vuorossa' : '';
   status.replaceChildren();
-  if (labelText && activePlayer) status.append(playerToken(activePlayer.seat, 'token'));
+  if (labelText && activePlayer) status.append(playerToken(activePlayer, 'token'));
   if (labelText) status.append(node('span', '', labelText));
   status.hidden = !statusText;
 }
@@ -1044,73 +1258,99 @@ function renderFeed(element, entries, chat) {
   for (const entry of entries.filter(entry => entry.id > lastId)) {
     const row = node('div', 'feed-line');
     row.dataset.id = entry.id;
-    if (chat) row.append(node('strong', '', entry.name));
-    row.append(document.createTextNode(chat ? entry.message : entry.text.replace(/ heitti [1-6] \+ [1-6] = (\d+)\.$/, ' heitti $1.')));
+    if (chat) {
+      const sender = playerFor(entry.playerId);
+      const mine = entry.playerId === session?.playerId;
+      row.classList.toggle('my-message',mine);
+      const meta = node('div','chat-byline');
+      if (sender) meta.append(playerToken(sender,'chat-face'));
+      meta.append(node('strong','',mine ? 'Sinä' : entry.name));
+      if (entry.at) meta.append(node('time','',new Date(entry.at).toLocaleTimeString('fi-FI', {hour:'2-digit',minute:'2-digit'})));
+      row.append(meta,node('p','',entry.message));
+    } else {
+      row.append(document.createTextNode(entry.text.replace(/ heitti [1-6] \+ [1-6] = (\d+)\.$/, ' heitti $1.')));
+    }
     element.append(row);
   }
   if (nearBottom || pane.hidden) pane.scrollTop = pane.scrollHeight;
 }
 
-function renderTabs() {
-  for (const name of ['activity', 'chat']) {
-    const selected = name === activeTab;
-    const tab = byId(`${name}-tab`);
-    tab.setAttribute('aria-selected', String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    byId(`${name}-pane`).hidden = !selected;
-  }
-  const roomFeed = byId('room-feed');
-  roomFeed.hidden = !game;
-  byId('chat-tab').hidden = Boolean(localGame);
-  if (localGame && activeTab !== 'activity') { activeTab = 'activity'; return renderTabs(); }
-  roomFeed.classList.toggle('chat-open', activeTab === 'chat');
-  if (activeTab === 'chat' && roomFeed.open && game) seenChat = game.chatId;
+const chatWindow = byId('chat-window');
+const activityWindow = byId('activity-window');
+const chatPane = byId('chat-pane');
+const chatInput = byId('chat-message');
+const chatError = byId('chat-error');
+
+function renderRoomTools() {
+  const hasChat = game && !localGame;
+  byId('chat-open').hidden = !hasChat;
+  if (!hasChat && chatWindow.open) chatWindow.close();
+  if (!game && activityWindow.open) activityWindow.close();
+  const badge = byId('unread');
   const unread = Math.min(80, (game?.chatId ?? 0) - seenChat);
-  for (const id of ['unread', 'feed-unread']) {
-    const badge = byId(id);
-    badge.hidden = unread <= 0;
-    badge.textContent = unread;
+  badge.hidden = unread <= 0 || !hasChat;
+  badge.textContent = unread;
+  const caption = unread > 0 ? 'Avaa chat · ' + unread + (unread === 1 ? ' uusi viesti' : ' uutta viestiä') : 'Avaa chat';
+  byId('chat-open').setAttribute('aria-label',caption);
+  byId('chat-open').title = caption;
+  for (const id of ['chat-turn','activity-turn']) {
+    const back = byId(id);
+    const bidding = game?.phase === 'auction';
+    const turn = bidding ? game.auction?.bidder === session?.playerId : myTurn();
+    back.hidden = !turn || Boolean(localGame);
+    back.textContent = bidding ? 'Tarjousvuorosi · Palaa peliin' : 'Vuorosi · Palaa peliin';
   }
-  byId('chat-form').hidden = activeTab !== 'chat' || !game;
 }
-
-byId('room-feed').addEventListener('toggle', () => {
-  renderTabs();
-  if (byId('room-feed').open) {
-    const pane = byId(`${activeTab}-pane`);
-    pane.scrollTop = pane.scrollHeight;
+function markChatRead() {
+  if (!game || !chatWindow.open || document.hidden) return;
+  if (chatPane.scrollHeight - chatPane.clientHeight - chatPane.scrollTop < 50 && seenChat !== game.chatId) {
+    seenChat = game.chatId;
+    renderRoomTools();
   }
-});
-
-for (const name of ['activity', 'chat']) {
-  const tab = byId(`${name}-tab`);
-  tab.addEventListener('click', () => {
-    activeTab = name;
-    renderTabs();
-    const pane = byId(`${name}-pane`);
+}
+chatPane.addEventListener('scroll',markChatRead);
+document.addEventListener('visibilitychange',markChatRead);
+for (const name of ['activity','chat']) {
+  const win = byId(name + '-window');
+  const pane = byId(name + '-pane');
+  byId(name + '-open').addEventListener('click', () => {
+    if (!game || (localGame && name === 'chat')) return;
+    hidePin();
+    win.showModal();
+    if (name === 'chat') chatInput.focus({preventScroll:true});
+    else pane.focus({preventScroll:true});
     pane.scrollTop = pane.scrollHeight;
+    markChatRead();
   });
-  tab.addEventListener('keydown', event => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const other = event.key === 'Home' ? 'activity' : event.key === 'End' ? 'chat' : name === 'chat' ? 'activity' : 'chat';
-    byId(`${other}-tab`).click();
-    byId(`${other}-tab`).focus();
+  byId(name + '-close').addEventListener('click', () => win.close());
+  byId(name + '-turn').addEventListener('click', () => {
+    win.close();
+    table.scrollIntoView({block:'center'});
   });
+  win.addEventListener('click', event => { if (event.target === win) win.close(); });
 }
 
 byId('chat-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const input = byId('chat-message');
   const send = event.currentTarget.querySelector('button');
-  const value = input.value;
+  const value = chatInput.value.trim();
+  if (!game || localGame || !value || send.disabled) return;
+  const room = code;
+  chatError.textContent = '';
   send.disabled = true;
   try {
-    const result = await request(`/api/rooms/${code}/chat`, { data: { message: value } });
-    if (input.value === value) input.value = '';
+    const result = await request(`/api/rooms/${room}/chat`, { data: { message: value } });
+    if (code !== room) return;
+    if (chatInput.value.trim() === value) chatInput.value = '';
     applyState(result.state);
-  } catch (error) { notice(error.message); }
-  finally { send.disabled = false; }
+    chatPane.scrollTop = chatPane.scrollHeight;
+    markChatRead();
+  } catch (error) {
+    if (code === room) chatError.textContent = error.message;
+  } finally {
+    send.disabled = false;
+    if (chatWindow.open) chatInput.focus({preventScroll:true});
+  }
 });
 
 function renderEverything() {
@@ -1120,7 +1360,7 @@ function renderEverything() {
   renderOwnDeeds();
   renderOffer();
   renderConnection();
-  renderTabs();
+  renderRoomTools();
   renderFeed(byId('activity'), game?.log ?? [], false);
   renderFeed(byId('chat'), game?.chat ?? [], true);
 }
@@ -1297,10 +1537,15 @@ const specialDetails = {
 
 function viewTile(id) {
   const tile = board[id];
+  hidePin();
   const content = openDialog(tile.name);
   const band = node('div', 'deed-band');
   if (tileColor(tile)) band.style.setProperty('--group', tileColor(tile));
-  content.append(band);
+  const occupants = node('div','square-visitors');
+  occupants.id = 'square-visitors';
+  occupants.dataset.tile = id;
+  fillVisitors(occupants,id);
+  content.append(band,occupants);
   const pictures = placeNames(tile);
   if (pictures.length) {
     const photos = node('div', 'place-gallery');
@@ -1469,7 +1714,7 @@ function eraseBrowserData() {
   controls.append(button('Peruuta', privacyDialog), button('Poista selaintiedot', () => {
     streamController?.abort();
     clearTimeout(botTimer);
-    const fixed = [soloKey, sharedKey, lastRoomKey, 'harbor-name', 'harbor-fast-bots'];
+    const fixed = [soloKey, sharedKey, lastRoomKey, 'harbor-name', 'harbor-fast-bots', 'harbor-sound'];
     const belongs = key => fixed.includes(key) || /^harbor-(http-seat-[A-F0-9]{12}|draft-(new|[A-F0-9]{12}))$/.test(key);
     let ok = true;
     for (const persistent of [false,true]) {
@@ -1498,7 +1743,7 @@ function privacyDialog() {
     return a;
   };
   body.append(node('p','','Harbor & Deed on maksuton peli. Pelirahaa ei voi ostaa, lunastaa tai vaihtaa palkintoihin. Korttien tapahtumat ovat keksittyjä. Kuvituksessa on tekoälyllä tuotettuja ja muokattuja kuvia. Henkilöiden ja yritysten nimet eivät tarkoita, että tapahtumat olisivat totta tai että ne olisivat pelin yhteistyökumppaneita.'));
-  section('Tämä laite', 'Botti- ja paikallispelien siirrot jäävät selaimeen. Keskeneräinen peli, nimimerkki, nopeusvalinta ja verkkopelin istunto voivat säilyä välilehden ajan. Selain voi palauttaa myös aiemman istunnon. Tallenna ja poistu säilyttää paikallispelin tässä selaimessa, kunnes korvaat tai poistat sen. Jatketun tallennuksen muutokset tallentuvat automaattisesti.');
+  section('Tämä laite', 'Botti- ja paikallispelien siirrot jäävät selaimeen. Keskeneräinen peli, nimimerkki, nopeusvalinta ja verkkopelin istunto voivat säilyä välilehden ajan. Selain voi palauttaa myös aiemman istunnon. Äänivalinta säilyy selaimessa, kunnes vaihdat sen tai poistat selaintiedot. Tallenna ja poistu säilyttää paikallispelin tässä selaimessa, kunnes korvaat tai poistat sen. Jatketun tallennuksen muutokset tallentuvat automaattisesti.');
   body.append(node('p','','Pelipaikan muistaminen välilehden sulkemisen jälkeen on vapaaehtoista. Paluutieto vanhenee 7 päivässä ja poistetaan seuraavalla käynnillä. Voit perua valinnan alta. Avoimen välilehden istunto säilyy, kunnes suljet välilehden. Kutsulinkki ei korvaa omaa pelipaikan tunnistetta. Pelissä ei ole mainos- tai analytiikkaseurantaa.'));
   if (load(lastRoomKey, true)) {
     const forget = button('Lopeta pelipaikan muistaminen', () => {
@@ -1524,7 +1769,7 @@ function privacyDialog() {
   section('Oikeutesi ja yhteydenotto', 'Voit pyytää pääsyä tietoihisi sekä tietojen oikaisua, poistoa, rajoittamista tai siirtoa soveltuvin osin. Voit vastustaa oikeutettuun etuun perustuvaa käsittelyä ja perua suostumuksen ilman vaikutusta aiempaan käsittelyyn.');
   const contact = node('p');
   contact.append('Pelin julkaisija GitHubissa on ',link('zcvrdm77fr-dotcom','https://github.com/zcvrdm77fr-dotcom'),'. Pyydä tarvittaessa ',link('pelin ylläpitäjältä','https://github.com/zcvrdm77fr-dotcom/fastgaming/issues'),' yksityistä yhteydenottotapaa. Älä julkaise henkilötietoja, kutsulinkkejä tai viestien sisältöä julkisesti. Voit tehdä valituksen ',link('tietosuojavaltuutetulle','https://www.tietosuoja.fi/tietoa-meista/asiointi/'),'.');
-  body.append(contact,node('p','local-note','Päivitetty 15.12.2026'));
+  body.append(contact,node('p','local-note','Päivitetty 16.12.2026'));
   content.append(body);
 }
 byId('privacy-button').addEventListener('click', privacyDialog);
@@ -1539,6 +1784,8 @@ byId('rules-button').addEventListener('click', () => {
   const sections = [
     ['Aloita peli', 'Luo huone, valitse asetukset, jaa kutsulinkki ja aloita peli, kun mukana on vähintään kaksi pelaajaa.'],
     ['Heitä ja osta', 'Kierrä lautaa myötäpäivään. LÄHTÖ-ruudun ohittamisesta saat 200 €. Voit ostaa vapaan kohteen tai lähettää sen huutokauppaan. Tuplat antavat uuden heiton. Kolmet tuplat peräkkäin vievät vankilaan.'],
+    ['Löydä pelaaja', 'Paina pelaajan nappulaa tai sijaintia pelaajalistassa. Näet ruudun korostettuna. Avaa ruutu nähdäksesi kaikki siinä olevat pelaajat.'],
+    ['Huutokauppa', 'Korota vähintään 10 €. Pikatarjous lähetetään heti. Voit myös kirjoittaa oman summan ja painaa Tarjoa. Luovu lopettaa osallistumisesi tähän huutokauppaan.'],
     ['Kerää vuokraa ja rakenna', 'Muiden pelaajien tontilla maksat vuokraa. Koko ryhmän tuplavuokra ja tasainen rakentaminen riippuvat huoneen asetuksista. Neljän talon jälkeen voit rakentaa hotellin.'],
     ['Käy kauppaa ja hanki rahaa', 'Tarjoa rahaa tai tontteja omalla vuorollasi. Rakennukset voi myydä puoleen hintaan. Panttaamalla saat puolet hinnasta, kun panttaus on sallittu huoneessa.'],
     ['Hyvinvointikohteet', wellnessRule],
@@ -1576,20 +1823,56 @@ function localSetup() {
   const content = openDialog('Samalla laitteella');
   const count = optionSelect('Pelaajia', 'player-total', Array.from({length:7},(_,i) => [i+2, i+2]), defaultOptions.maxPlayers);
   const fields = node('div', 'option-fields local-names');
+  const colors = Array.from({length:8},(_,i) => i);
+  if (selectedColor < colors.length) colors[selectedColor] = 0;
+  colors[0] = selectedColor;
+  const paletteHost = node('div','local-palette');
+  let editing = null;
+  function refreshPickers() {
+    names.forEach(({swatch},i) => {
+      swatch.replaceChildren(pawn(colors[i]));
+      swatch.setAttribute('aria-label', 'Pelaaja ' + (i+1) + ', vaihda väriä · ' + tokens[colors[i]].name);
+      swatch.setAttribute('aria-expanded', String(i === editing));
+    });
+    paletteHost.replaceChildren();
+    paletteHost.hidden = editing === null;
+    if (editing === null) return;
+    const target = editing;
+    const taken = colors.slice(0,Number(count.select.value)).filter((_,i) => i !== target);
+    const picker = palettePicker(colors[target], next => {
+      const other = colors.indexOf(next);
+      if (other !== -1) colors[other] = colors[target];
+      colors[target] = next;
+      editing = null;
+      refreshPickers();
+      names[target].swatch.focus();
+    }, taken, 'Pelaaja ' + (target+1) + ' · Nappulan väri');
+    paletteHost.append(picker);
+    picker.scrollIntoView({block:'nearest'});
+  }
   const names = Array.from({length:8}, (_, i) => {
     const name = field('Pelaaja ' + (i+1), 'local-name-' + i);
     name.input.maxLength = 24;
     name.input.placeholder = 'Pelaaja ' + (i+1);
     name.input.autocomplete = 'off';
+    name.swatch = button('', () => {
+      editing = editing === i ? null : i;
+      refreshPickers();
+    },'local-swatch');
+    name.row.append(name.swatch);
     fields.append(name.row);
     return name;
   });
-  const update = () => names.forEach((f,i) => { f.row.hidden = i >= Number(count.select.value); });
+  const update = () => {
+    names.forEach((f,i) => { f.row.hidden = i >= Number(count.select.value); });
+    editing = null;
+    refreshPickers();
+  };
   count.select.onchange = update;
   update();
   const {form} = formWithSubmit('Aloita paikallispeli', () => {
     const players = names.filter(f => !f.row.hidden).map(({input}, i) =>
-      makePlayer(input.value.trim() || input.placeholder, null, i));
+      makePlayer(input.value.trim() || input.placeholder, null, i, colors[i]));
     const state = makeRoom('local', players[0], Date.now(), { ...defaultOptions, maxPlayers: 8 });
     for (const player of players.slice(1)) joinRoom(state, player);
     applyAction(state, state.host, {type: 'start'}, Date.now());
@@ -1597,7 +1880,7 @@ function localSetup() {
     setLocal(state);
     table.scrollIntoView({block:'center'});
   });
-  form.prepend(count.row, fields);
+  form.prepend(count.row, fields, paletteHost);
   if (localSave(sharedKey)?.status === 'playing') {
     form.prepend(node('p', '', 'Uusi peli korvaa tämän laitteen aiemman paikallispelin.'));
   }
@@ -1626,7 +1909,7 @@ function soloControls() {
   const start = () => {
     const name = byId('display-name').value.trim();
     if (name) save('harbor-name', name);
-    startSolo(createSolo(name, Number(select.value)));
+    startSolo(createSolo(name, Number(select.value), Date.now(), selectedColor));
   };
   const play = button('Pelaa botteja vastaan', () => {
     if (!savedSolo()) return start();
@@ -1681,7 +1964,10 @@ function setLocal(state) {
   if (stored?.host === state.host) {
     if (!save(key, state, true)) save(key, state);
   } else save(key, state);
-  if (entering) updateUrl();
+  if (entering) {
+    updateUrl();
+    if (!state.revision) sounds.play('banjo');
+  }
   applyState(state);
   queueBot();
 }
@@ -1788,7 +2074,13 @@ function showDeck(type) {
   for (const card of [...cards].sort((a,b) => priority(a) - priority(b))) {
     // The preview has no owner. Only a drawn card names the player's property.
     const preview = card.properties ? { ...card, text: card.text.replace(' {property}', '') } : card;
-    list.append(drawCard(preview));
+    const face = drawCard(preview);
+    const listen = button('Kuuntele ääni', () => sounds.play(cardSound(card)), 'sample-sound', !sounds.enabled());
+    listen.setAttribute('aria-label','Kuuntele ääni · ' + card.title);
+    if (!sounds.enabled()) listen.textContent = 'Peliäänet mykistetty';
+    else listen.insertAdjacentHTML('afterbegin',speaker.innerHTML);
+    face.append(listen);
+    list.append(face);
   }
   content.append(node('p','', 'Korttien tapahtumat ovat keksittyjä. Kuvituksessa on käytetty tekoälyä.'),list);
 }

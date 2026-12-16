@@ -1,4 +1,4 @@
-import { board, boardFor, groups, groupTiles, jailIndex, settings, route, stepFrom, wellnessRent } from './board.js?v=1.11.0';
+import { board, boardFor, groups, groupTiles, jailIndex, settings, route, stepFrom, wellnessRent, tokens, availableColor } from './board.js?v=1.12.0';
 import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.11.0';
 import { decksFor } from './cards.js?v=1.10.0';
 
@@ -34,9 +34,14 @@ const shuffle = length => {
   return values;
 };
 
-export function makePlayer(name, credential, seat) {
+function requireColor(index) {
+  requireThat(Number.isInteger(index) && index >= 0 && index < tokens.length, 'Valitse nappulalle kelvollinen väri.');
+}
+
+export function makePlayer(name, credential, seat, color = seat) {
+  requireColor(color);
   return {
-    id: crypto.randomUUID(), credential, name, seat, cash: settings.startingCash,
+    id: crypto.randomUUID(), credential, name, seat, color, cash: settings.startingCash,
     position: 0, jail: null, pardons: 0, bankrupt: false, idle: 0,
   };
 }
@@ -497,6 +502,8 @@ export function joinRoom(game, player) {
   requireThat(game.status === 'lobby', 'Peli on jo alkanut.', 409);
   requireThat(game.players.length < roomOptions(game).maxPlayers, 'Huone on täynnä.', 409);
   requireThat(!game.players.some(member => member.name.toLocaleLowerCase() === player.name.toLocaleLowerCase()), 'Nimi on jo käytössä. Valitse toinen nimi.', 409);
+  // The chosen colour may have been taken while a guest was joining.
+  player.color = availableColor(game.players, player.color ?? player.seat);
   game.players.push(player);
   addLog(game, `${player.name} liittyi huoneeseen.`);
 }
@@ -510,6 +517,14 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
       requireThat(game.status === 'lobby' && game.host === player.id, 'Vain huoneen vetäjä voi tehdä tämän aulassa.', 403);
     }
     const options = roomOptions(game);
+    if (action.type === 'color') {
+      requireThat(game.status === 'lobby', 'Väriä voi vaihtaa vain peliaulassa.');
+      requireColor(action.color);
+      requireThat(availableColor(game.players.filter(other => other !== player), action.color) === action.color,
+        'Väri on jo käytössä. Valitse vapaa väri.', 409);
+      player.color = action.color;
+      return;
+    }
     if (action.type === 'configure') {
       const updated = validateOptions(action.options, options);
       requireThat(updated.maxPlayers >= game.players.length, 'Pelaajaraja ei voi olla nykyistä pelaajamäärää pienempi.');

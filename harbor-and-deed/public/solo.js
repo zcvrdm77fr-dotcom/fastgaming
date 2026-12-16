@@ -1,16 +1,16 @@
-import { applyAction, joinRoom, makePlayer, makeRoom, playBotDecision } from './game.js?v=1.11.0';
-import { board, groups, groupTiles } from './board.js?v=1.11.0';
+import { applyAction, joinRoom, makePlayer, makeRoom, playBotDecision } from './game.js?v=1.12.0';
+import { board, groups, groupTiles } from './board.js?v=1.12.0';
 import { defaultOptions } from './options.js?v=1.11.0';
 
 const names = ['fasti', 'Hilla', 'Eetu', 'Nelli', 'Arttu'];
 export const maxBots = names.length;
 
-export function createSolo(name, count = maxBots, now = Date.now()) {
+export function createSolo(name, count = maxBots, now = Date.now(), color = 0) {
   if (!Number.isInteger(count) || count < 1 || count > maxBots) throw new RangeError('Valitse 1–5 bottia.');
   const opponents = names.slice(0, count);
   const nickname = name.trim().slice(0, 24) || 'Pelaaja 1';
   const taken = opponents.some(n => n.toLowerCase() === nickname.toLowerCase());
-  const human = makePlayer(taken ? nickname + ' (sinä)' : nickname, null, 0);
+  const human = makePlayer(taken ? nickname + ' (sinä)' : nickname, null, 0, color);
   const game = makeRoom('bots', human, now, { ...defaultOptions, allowBots: true, maxPlayers: count + 1 });
   game.solo = true;
   opponents.forEach((bot, i) => joinRoom(game, { ...makePlayer(bot, null, i + 1), bot: true }));
