@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Naantali-aiheiset pelit Fastgamingissa.">
+  <meta name="google-adsense-account" content="ca-pub-7506133239289138">
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7506133239289138" crossorigin="anonymous"></script>
   <title>Naantalin pelit · Fastgaming</title>
   <style>
     :root {
@@ -50,6 +52,11 @@
     .action:hover { background: #ffdda0; }
     .source { color: #9ce0d4; font-size: .875rem; text-underline-offset: .15em; }
     a:focus-visible { outline: 2px solid #f5ca79; outline-offset: 4px; }
+    .tips { margin-top: 2.5rem; max-width: 70ch; }
+    .tips p { margin-top: .9rem; color: #c4d2dc; }
+    .tips strong { color: #f7f3e7; }
+    footer { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: 2rem; border-top: 1px solid #527386; padding-top: 1.25rem; }
+    button.source { padding: 0; border: 0; background: none; font-family: inherit; text-decoration: underline; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -71,6 +78,29 @@
         <a class="action" href="./kortteli/">Pelaa Korttelia <span aria-hidden="true">→</span></a>
       </section>
     </div>
+    <section class="tips">
+      <h2>Vinkit ensimmäiseen peliin</h2>
+      <p><strong>Kortteli.</strong> Jos pelaatte samalla laitteella, valitse Pelivalikosta Uusi paikallispeli ja vaihda kavereiden ohjaukseksi Ihminen. Ensimmäisellä kierroksella kannattaa katsoa, kuka omistaa muut samanväriset tontit. Kun saat koko väriryhmän, perusvuokra kaksinkertaistuu.</p>
+      <p>Viluluoto maksaa 480&nbsp;€. Huutokaupassa lähtötarjous on vain 240&nbsp;€, mutta silloin muutkin pääsevät tarjoamaan. Jos Viluluoto täydentää oman väriryhmäsi, suora kauppa voi olla lisähinnan arvoinen.</p>
+      <p><strong>Harbor &amp; Deed.</strong> Luo kavereille yksityinen huone ja jaa koko kutsulinkki. Sopikaa ennen aloitusta, saako tontteja pantata. Jos panttaus on pois päältä, jätä ostosten jälkeen kassaan rahaa seuraavaan vuokraan.</p>
+    </section>
+    <footer>
+      <a class="source" href="./tietosuoja.html">Tietosuoja ja evästeet</a>
+      <button class="source" type="button" id="consent" hidden>Muuta evästevalintoja</button>
+    </footer>
   </main>
+  <script>
+    window.googlefc = window.googlefc || {};
+    window.googlefc.callbackQueue = window.googlefc.callbackQueue || [];
+    window.googlefc.callbackQueue.push({
+      CONSENT_API_READY: () => {
+        if (typeof window.__tcfapi !== 'function') return;
+        window.__tcfapi('addEventListener', 0, (data, ok) => {
+          document.getElementById('consent').hidden = !(ok && data?.gdprApplies);
+        });
+      }
+    });
+    document.getElementById('consent').addEventListener('click', () => window.googlefc.showRevocationMessage());
+  </script>
 </body>
 </html>
