@@ -982,7 +982,7 @@ html:has(.room-window[open]) {overflow:hidden}
 }
 
 .meme-list .card-drawn {display:flex;flex-direction:column}
-.meme-list .card-meme {width:100%;flex:none}
+.meme-list .card-meme {width:100%;flex:none;margin:0}
 .sample-sound {color:#d8cdf9;border-top:1px solid #ffffff17;width:100%;margin-top:auto;display:flex;gap:8px;align-items:center;justify-content:center;min-height:42px;font-size:14px}
 .sample-sound:hover:enabled {background:#332c4b;color:white}
 
@@ -1119,6 +1119,13 @@ html:has(.room-window[open]) {overflow:hidden}
 #turn-card .big-hit .card-source,.big-hit .boss-payout {color:#ffd579}
 .boss-payout {margin-top:auto;padding:10px 12px;font-size:14px;color:#dccef9;border-top:1px solid #ffffff19;font-weight:650}
 .boss-choices {grid-template-columns:repeat(4,minmax(0,1fr))}
+.boss-choices .card-drawn {position:relative}
+.boss-choices .meme-heading b {
+  position:absolute;right:7px;top:7px;padding:4px 8px;line-height:1.2;
+  background:#181427ed;border-radius:6px;color:#ffb4ba;font-size:14px
+}
+.boss-choices+h3 {margin:22px 0 6px;font-size:19px;letter-spacing:-.02em}
+.boss-choices+h3+p {color:#cfc8e3}
 .meme-list .card-drawn>.button {margin:auto 10px 12px}
 .dialog-content .meme-list+.button {margin-top:16px}
 @media(max-width:720px) {
