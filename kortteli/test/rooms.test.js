@@ -34,3 +34,42 @@ test("private seats, joined clients, turn checks, stale writes and restart",asyn
   assert.equal((await post(route+"/leave",{rev:end.rev},b.token)).status,200);
   assert.equal((await get(route,b.token)).status,404);
 });
+
+test("a shared deadline survives polling and expired rooms settle before accepting another bid",async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"kortteli-auction-"));
+  const srv=makeServer({dataDir:dir});
+  await new Promise(resolve=>srv.listen(0,"127.0.0.1",resolve));
+  t.after(async()=>{await new Promise(resolve=>srv.close(resolve));fs.rmSync(dir,{recursive:true,force:true});});
+  const base="http://127.0.0.1:"+srv.address().port+"/api/rooms";
+  async function request(path,data,token){
+    return fetch(base+path,{method:data?"POST":"GET",headers:{"Content-Type":"application/json",
+      ...(token?{Authorization:"Bearer "+token}:{})},body:data?JSON.stringify(data):undefined});
+  }
+  const a=await (await request("",{name:"A"})).json(),route="/"+a.code;
+  const b=await (await request(route+"/join",{name:"B"})).json();
+  const c=await (await request(route+"/join",{name:"C"})).json();
+  const start=await (await request(route+"/start",{rev:c.rev},a.token)).json();
+  const file=path.join(dir,a.code+".json");
+  const fixture=JSON.parse(fs.readFileSync(file,"utf8"));
+  fixture.game.players[0].pos=3;fixture.game.phase="buy";
+  fs.writeFileSync(file,JSON.stringify(fixture));
+  const act=(rev,action,who)=>request(route+"/act",{rev,action},who.token);
+  const auction=await (await act(start.rev,{type:"auction"},a)).json();
+  const bid=await (await act(auction.rev,{type:"bid",price:60},c)).json();
+  const seen=await (await request(route,null,b.token)).json();
+  assert.equal(bid.game.auction.leader,2);
+  assert.equal(seen.game.auction.deadline,bid.game.auction.deadline);
+  assert.ok(seen.game.auction.deadline-seen.serverNow<=5000);
+  const expired=JSON.parse(fs.readFileSync(file,"utf8"));
+  expired.game.auction.deadline=Date.now()-1;
+  fs.writeFileSync(file,JSON.stringify(expired));
+  assert.equal((await act(bid.rev,{type:"bid",price:80},b)).status,409);
+  const done=await (await request(route+"?since="+bid.rev,null,c.token)).json();
+  assert.equal(done.game.deeds[3].owner,2);
+  assert.equal(done.game.players[2].cash,1440);
+  assert.equal(done.game.phase,"end");
+  const out=await (await act(done.rev,{type:"bankrupt",who:0},b)).json();
+  assert.equal(out.game.players[1].out,true);
+  assert.equal(out.game.players[0].out,false);
+  assert.equal(out.game.turn,0);
+});

@@ -5,7 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const Game = require("./game.js");
 const TYPES = {".html":"text/html",".css":"text/css",".js":"text/javascript",".svg":"image/svg+xml",".webp":"image/webp",".woff":"font/woff"};
-const files = new Set(["index.html","style.css","game.js","app.js","naantali.webp","art.js","fonts/barlow-condensed.woff","fonts/OFL.txt","icon.svg","LICENSE"]);
+const files = new Set(["index.html","shared/auction.css","shared/auction.js","style.css","game.js","app.js","naantali.webp","art.js","fonts/barlow-condensed.woff","fonts/OFL.txt","icon.svg","LICENSE"]);
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const roomTTL = 7*24*60*60*1000;
 const timestamp = () => Date.now();
@@ -26,7 +26,11 @@ function makeServer({dataDir=process.env.DATA_DIR||process.env.RAILWAY_VOLUME_MO
   function read(code){
     if(!fs.existsSync(file(code)))fail(404,"Huonetta ei löytynyt.");
     const r=JSON.parse(fs.readFileSync(file(code),"utf8"));
-    if(!fresh(r))fail(410,"Huone on vanhentunut.");Game.upgradeGame(r.game);return r;
+    if(!fresh(r))fail(410,"Huone on vanhentunut.");
+    const legacy=r.game?.auction && !r.game.auction.deadline;
+    Game.upgradeGame(r.game);
+    if(Game.expireAuction(r.game) || legacy)write(r);
+    return r;
   }
   function sweep(){for(const f of fs.readdirSync(dataDir)){if(/^[A-Z2-9]{6}\.json$/.test(f) && fs.statSync(path.join(dataDir,f)).mtimeMs+roomTTL<timestamp())fs.unlinkSync(path.join(dataDir,f));}}
   function seatKey(token){return crypto.createHash("sha256").update(token).digest("hex");}
@@ -39,15 +43,16 @@ function makeServer({dataDir=process.env.DATA_DIR||process.env.RAILWAY_VOLUME_MO
     r.seats.push({name:Game.cleanName(name)||"Pelaaja "+(r.seats.length+1),key:seatKey(token)});
     return token;
   }
-  function view(r,who){return {code:r.code,rev:r.rev,you:who,roundLimit:r.roundLimit||Game.rounds,seats:r.seats.map(s=>s.name),game:r.game};}
-  const allowedOrigins=new Set((process.env.CORS_ORIGINS||"https://zcvrdm77fr-dotcom.github.io").split(",").map(s=>s.trim()));
+  function view(r,who){return {serverNow:r.game?.auction?timestamp():undefined,code:r.code,rev:r.rev,you:who,roundLimit:r.roundLimit||Game.rounds,seats:r.seats.map(s=>s.name),game:r.game};}
+  const allowedOrigins=new Set((process.env.CORS_ORIGINS||"https://zcvrdm77fr-dotcom.github.io,https://nlimonopoly.space").split(",").map(s=>s.trim()));
   return http.createServer(async(req,res)=>{
     res.setHeader("X-Content-Type-Options","nosniff");
     res.setHeader("Referrer-Policy","same-origin");
     try{
       const url=new URL(req.url,"http://localhost");
       if(!url.pathname.startsWith("/api/")){
-        const name=url.pathname==="/"?"index.html":url.pathname.slice(1);
+        const pathname=url.pathname.replace(/^\/kortteli\/shared\//,"/shared/");
+        const name=pathname==="/"?"index.html":pathname.slice(1);
         if(!["GET","HEAD"].includes(req.method)||!files.has(name))fail(404,"Sivua ei löytynyt.");
         const data=fs.readFileSync(path.join(__dirname,name));
         res.writeHead(200,{"Content-Type":(TYPES[path.extname(name)]||"text/plain")+"; charset=utf-8"});

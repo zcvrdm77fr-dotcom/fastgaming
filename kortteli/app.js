@@ -44,9 +44,9 @@ function load(k,store=localStorage){try{return JSON.parse(store.getItem(k));}cat
 function save(k,v,store=localStorage){try{if(v===null)store.removeItem(k);else store.setItem(k,JSON.stringify(v));}catch{/* Storage may be disabled in private browsing. */}}
 let local=load(localKey);
 if(local?.version!==1||!Array.isArray(local.players)||local.deeds?.length!==G.board.length)local=base();
-else if(local.edition!=="naantali"){G.upgradeGame(local);save(localKey,local);}
+else if(local.edition!=="naantali" || local.phase==="trade" || local.auction){G.upgradeGame(local);save(localKey,local);}
 const configuredApi=document.querySelector('meta[name="kortteli-api"]').content;
-const staticHost=location.protocol==="file:" || location.hostname.endsWith(".github.io");
+const staticHost=location.protocol==="file:" || location.hostname.endsWith(".github.io") || location.hostname==="nlimonopoly.space";
 const apiOrigin=staticHost?configuredApi:location.origin;
 const networkAvailable=Boolean(apiOrigin) && location.protocol!=="file:";
 const serverKey=apiOrigin||"offline";
@@ -98,7 +98,7 @@ function renderBoard(){
     const [row,col,side]=coord(i),d=s.deeds[i],pawns=s.players.map((p,id)=>({p,id})).filter(({p,id})=>
       travel?.who===id ? travel.tile===i : !p.out && p.pos===i);
     if(waiting)pawns.length=0;
-    const focus=pawns.find(({id})=>s.phase!=="over" && id===G.actor(s));
+    const focus=pawns.find(({id})=>s.phase!=="over" && id===(s.auction?s.auction.leader:s.turn));
     cell.dataset.crew=pawns.length;
     cell.toggleAttribute("data-footstep",travel?.tile===i);
     cell.toggleAttribute("data-trail",!!travel && travel.route.slice(Math.max(0,travel.step-2),travel.step).includes(i));
@@ -117,20 +117,35 @@ function renderBoard(){
 }
 const pipMap=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
 function die(n){return '<span class="die" aria-label="'+n+'">'+Array.from({length:9},(_,i)=>'<b class="'+(pipMap[n].includes(i)?"on":"")+'"></b>').join("")+'</span>';}
+let auctionOffset=0;
+function humanSeats(s){
+  if(s.phase==="over" || (credentials && (!room?.game || !connected)))return [];
+  return s.players.map((_,i)=>i).filter(i=>!s.players[i].out && !s.players[i].bot && (!room || i===room.you));
+}
+function auctionPanel(s){
+  const a=s?.auction;
+  if(!a)return window.showAuctionPanel(null);
+  const tile=G.board[a.tile];
+  window.showAuctionPanel({
+    tile,color:G.groups[tile.group][1],price:a.price,min:G.minimumBid(s),
+    players:new Map(s.players.map((p,i)=>[i,{...p,color:colors[i]}])),
+    seats:humanSeats(s),leader:a.leader,bidders:a.bidders,
+    remaining:()=>a.deadline-Date.now()-(room?auctionOffset:0),
+    bid:(id,price)=>act("bid",{price},id),fold:id=>act("fold",{},id)
+  });
+}
 function turn(){
   const s=state(),who=G.actor(s),p=s.players[who],me=canAct(),waiting=room&&!room.game;
+  auctionPanel(waiting?null:s);
   let title="",desc="",controls="";
   const result=s.winners.map(i=>s.players[i].name).join(", ");
   if(waiting){title="Odotushuone";desc=room.seats.length+" / 4 pelaajaa paikalla.";controls=button("lobby","Avaa huone");}
   else if(travel){title=esc(travel.heading);desc=esc(travel.caption);}
   else if(s.phase==="over"){title=s.winners.length>1?"Tasapeli!":esc(result)+" voitti!";desc="Peli on päättynyt.";controls=button("results",icon("trophy")+" Lopputulokset");}
   else if(s.phase==="auction"){
-    const auction=s.auction,min=G.minimumBid(s);
-    title="Huutokauppa · "+G.board[auction.tile].name;
-    desc=(auction.leader===null?"Lähtöhinta "+cash(min):"Johdossa "+esc(s.players[auction.leader].name)+" · "+cash(auction.price))+". Tarjousvuoro: "+esc(p.name)+".";
-    controls=button("bid","Tarjoa "+cash(min),"action",!me)+button("fold","Vetäydy","secondary",!me);
+    title="Huutokauppa · "+G.board[s.auction.tile].name;
+    desc="Jokainen tarjous palauttaa kelloon 5 sekuntia.";
   }
-  else if(s.phase==="trade"){title="Ostotarjous";desc=esc(p.name)+" päättää kohteesta "+esc(G.board[s.offer.tile].name)+".";controls=button("review","Näytä tarjous");}
   else {
     title=me?(p.name==="Sinä" || isOnline()?"Sinun vuorosi":esc(p.name)+" heittää"):esc(p.name)+" pelaa";
     if(s.phase==="buy"){title=esc(G.board[p.pos].name);desc="Vapaa kohde · Vuokra "+cash(G.rent(s,p.pos))+".";controls=button("buy","Lyö kaupat lukkoon · "+cash(G.board[p.pos].price), "action",!me||p.cash<G.board[p.pos].price)+button("auction","Huutokauppaan","secondary",!me);}
@@ -143,7 +158,7 @@ function turn(){
   if(tray.dataset.faces!==faces){
     tray.dataset.faces=faces;tray.innerHTML=die(dice[0])+die(dice[1]);
   }
-  tray.hidden=!!waiting;tray.disabled=!(me && s.phase==="roll" && !p.jailed);
+  tray.hidden=!!waiting || !!s.auction;tray.disabled=!(me && s.phase==="roll" && !p.jailed);
   tray.setAttribute("aria-label",!tray.disabled?"Heitä nopat laudalla":s.dice?"Nopat: "+dice.join(" ja "):"Nopat");
   const round='<span class="round">Kierros <b>'+(waiting?1:s.round)+'</b> / '+(waiting?room.roundLimit:(s.roundLimit||G.rounds))+'</span>';
   const badge=waiting?"Odotushuone":s.phase==="over"?"Peli päättyi":"Pelivuoro";
@@ -155,11 +170,12 @@ function roster(){
     $("#players").innerHTML='<div class="panel-heading"><h2 class="panel-title">'+icon("users")+' Pelaajat</h2><span class="counter">'+room.seats.length+' / 4</span></div><div class="roster">'+room.seats.map((name,i)=>'<div class="player"><span class="avatar" style="--pc:'+colors[i]+'">'+art(pieces[i])+'</span><span class="player-name">'+esc(name)+'</span><span class="mini">'+(i===0?"Isäntä":"Mukana")+'</span></div>').join("")+'</div>';return;
   }
   const s=state();
+  const canPlay=humanSeats(s).length>0;
   $("#players").innerHTML='<div class="panel-heading"><h2 class="panel-title">'+icon("users")+' Pelaajat</h2><span class="counter">'+s.players.length+' / 4</span></div><div class="roster">'+s.players.map((p,i)=>{
-    const current=s.phase!=="over"&&G.actor(s)===i;
+    const current=s.phase!=="over" && (s.auction?s.auction.leader:s.turn)===i;
     const count=G.holdings(s,i).length;
-    return '<button class="player '+(current?"current ":"")+(p.out?"out":"")+'" data-player="'+i+'" style="--pc:'+colors[i]+'"><span class="avatar" style="--pc:'+colors[i]+'">'+art(pieces[i])+'</span><span><span class="player-name">'+esc(p.name)+'</span><span class="player-sub">'+(p.out?"Konkurssissa":current?"Vuorossa":p.bot?"Botti":room?.you===i?"Sinä":"Pelaaja")+' · '+count+(count===1?' kohde':' kohdetta')+'</span></span><span class="money">'+cash(p.cash)+'</span></button>';
-  }).join("")+'</div><div class="management">'+button("assets",icon("home")+" Omistukset","linkbtn")+button("trade",icon("trade")+" Kauppa","linkbtn")+'</div>';
+    return '<button class="player '+(current?"current ":"")+(p.out?"out":"")+'" data-player="'+i+'" style="--pc:'+colors[i]+'"><span class="avatar" style="--pc:'+colors[i]+'">'+art(pieces[i])+'</span><span><span class="player-name">'+esc(p.name)+'</span><span class="player-sub">'+(p.out?"Konkurssissa":current?(s.auction?"Johdossa":"Vuorossa"):p.bot?"Botti":room?.you===i?"Sinä":"Pelaaja")+' · '+count+(count===1?' kohde':' kohdetta')+'</span></span><span class="money">'+cash(p.cash)+'</span></button>';
+  }).join("")+'</div><div class="management">'+button("assets",icon("home")+" Omistukset","linkbtn")+button("trade",icon("trade")+(s.offer?" Tarjous":" Kauppa"),"linkbtn",!canPlay)+button("bankruptcy","Konkurssi","linkbtn",!canPlay)+'</div>';
 }
 function message(text){return esc(text).replace(/ heitti ([1-6]) \+ ([1-6])(?=[ .])/," heitti $1 ja $2").replace(/^Sinä heitti /,"Heitit ").replace(/^Sinä osti /,"Ostit ").replace(/^Sinä tarjoaa /,"Tarjoat ").replace(/^Sinä saapui /,"Saavuit ").replace(/^Sinä maksaa /,"Maksat ").replace(/^Sinä jätti /,"Jätit ").replace(/^Sinä joutui /,"Jouduit ").replace(/^Sinä vapautui /,"Vapauduit ").replace(/^Sinä rakensi /,"Rakensit ").replace(/^Sinä avasi /,"Avasit ").replace(/^Sinä ohitti /,"Ohitit ").replace(/^Ohitit lähdön ja sai/,"Ohitit lähdön ja sait").replaceAll("Sinä saa ","Saat ").replaceAll("Sinä maksaa ","Maksat ").replaceAll("pelaajalle Sinä","sinulle");}
 const history=items=>'<ul class="history">'+items.map(msg=>'<li>'+message(msg)+'</li>').join("")+'</ul>';
@@ -290,7 +306,7 @@ function updateAccounts(s,scope){
         assets.animate([{color:"#ffd080",translate:"0 -3px"},{color:"#dcdfce",translate:"0 0"}],{duration:700});
       assets.textContent=owned+(owned===1?" kohde":" kohdetta");seat.dataset.owned=owned;
     }
-    seat.classList.toggle("on-watch",!p.out && s.phase!=="over" && G.actor(s)===id);
+    seat.classList.toggle("on-watch",!p.out && s.phase!=="over" && (s.auction?s.auction.leader:s.turn)===id);
     seat.setAttribute("aria-label",p.name+", "+cash(p.cash)+", kohteita "+owned+(seat.classList.contains("on-watch")?", vuorossa":""));
     if(seat.dataset.cash===String(p.cash))return;
     const before=Number(seat.dataset.cash);seat.dataset.cash=p.cash;
@@ -330,13 +346,21 @@ function render(){
   $("#audio").innerHTML=icon(sound?"volume":"mute");$("#audio").setAttribute("aria-label",sound?"Mykistä äänet":"Ota äänet käyttöön");$("#audio").setAttribute("aria-pressed",String(sound));
   if(modal==="lobby"&&room)lobby();
   $(".friend-play span").textContent=room?"Oma huone":"Kutsu kaveri";
-  if(modal==="review"&&s.phase!=="trade")close();
+  if(modal==="review" && (!s.offer || $("#dialog").dataset.offer!==JSON.stringify(s.offer)))close();
+  if(s.offer && !s.players[s.offer.seller].bot && (!room || room.you===s.offer.seller)){
+    $("#turn").insertAdjacentHTML("beforeend",button("review","Näytä ostotarjous","secondary"));
+  }
   scheduleBot();
 }
 function scheduleBot(){
   clearTimeout(botTimer);
-  if(credentials||room||busy||travel||$("#dialog").open||local.phase==="over"||!local.players[G.actor(local)].bot)return;
-  botTimer=setTimeout(()=>{if(!room){G.apply(local,G.actor(local),G.botAction(local));save(localKey,local);render();}},1450);
+  if(credentials||room||busy||travel||$("#dialog").open||local.phase==="over"||!local.players[G.botActor(local)].bot)return;
+  botTimer=setTimeout(()=>{
+    if(room || credentials)return;
+    const now=Date.now();
+    if(!G.expireAuction(local,now))G.apply(local,G.botActor(local),G.botAction(local),Math.random,now);
+    save(localKey,local);render();
+  },local.auction?750:1450);
 }
 async function request(url,method="GET",payload,token){
   const res=await fetch(apiOrigin+url,{method,signal:AbortSignal.timeout(14000),headers:{...(payload?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},body:payload?JSON.stringify(payload):undefined,cache:"no-store"});
@@ -346,12 +370,14 @@ async function request(url,method="GET",payload,token){
   return data;
 }
 function acceptView(data){
-  if(travel && room?.code===data.code && data.rev>room.rev && !document.hidden){
+  if(data.game?.auction && travel){endWalk();queuedView=null;}
+  if(!data.game?.auction && travel && room?.code===data.code && data.rev>room.rev && !document.hidden){
     if(!queuedView || queuedView.rev<data.rev)queuedView=data;
     return;
   }
   if(room?.code===data.code && room.rev>data.rev)return;
   if(modal==="lobby"&&room&&!room.game&&data.game)close();
+  if(Number.isFinite(data.serverNow))auctionOffset=data.serverNow-Date.now();
   room=data;connected=true;render();
 }
 async function sync(){
@@ -367,11 +393,13 @@ async function sync(){
 }
 function clearRoom(){const clean=new URL(location.href);clean.searchParams.delete("huone");if(location.protocol!=="file:")window.history.replaceState(null,"",clean);
   if(load(lastSeatKey)?.token===credentials?.token)save(lastSeatKey,null);room=null;credentials=null;connected=true;save(roomKey,null,sessionStorage);}
-async function act(type,extra={}){
-  if(!canAct())return;const action={type,...extra},expected=credentials;
+async function act(type,extra={},seat){
+  const outsideTurn=["offer","accept","reject","cancel","bankrupt","bid","fold"].includes(type);
+  if(outsideTurn ? busy || !humanSeats(state()).includes(seat) : !canAct())return;
+  const action={type,...extra},expected=credentials;
   try{
     if(room){busy=true;const data=await request("/api/rooms/"+room.code+"/act","POST",{rev:room.rev,action},credentials.token);if(credentials===expected)acceptView(data);}
-    else{G.apply(local,G.actor(local),action);save(localKey,local);}
+    else{G.apply(local,outsideTurn?seat:G.actor(local),action);save(localKey,local);}
 
   }catch(e){pulse(e.message);}finally{busy=false;render();if(room)void sync();}
 }
@@ -404,19 +432,38 @@ function playerInfo(i){
   show("assets",p.name+" · Omistukset",'<div class="modal-content">'+stat("Käteinen",cash(p.cash))+stat("Kokonaisvarallisuus",cash(G.worth(s,i)))+
     (owned.length?'<div class="itemlist">'+owned.map(k=>'<button data-tile="'+k+'" style="--color:'+G.groups[G.board[k].group][1]+'"><span>'+G.board[k].name+'</span><small>'+G.levelName(s.deeds[k].houses)+'</small></button>').join("")+'</div>':'<p>Ei vielä omistuksia.</p>')+'<p>Kun omistat koko väriryhmän, valitse tontti rakentaaksesi talon.</p></div>');
 }
-function tradeForm(){
-  const s=state();if(s.phase==="trade"){review();return;}
-  if(!canAct()||!["roll","end"].includes(s.phase)||s.traded){show("trade","Tonttikauppa","<p>Voit tarjota toiselle pelaajalle rahaa tontista kerran omalla vuorollasi ennen heittoa tai sen jälkeen, kun laskeutumisruutu on ratkaistu.</p>");return;}
-  const options=G.board.map((t,i)=>({t,i,o:s.deeds[i].owner})).filter(({i,o})=>o>=0&&o!==s.turn&&G.tradeable(s,i,o));
+function pickSeat(purpose){
+  const ids=humanSeats(state());
+  if(!ids.length)return;
+  if(ids.length===1)return seatAction(purpose,ids[0]);
+  show("choose","Kuka pelaa?",'<div class="modal-content">'+ids.map(i=>
+    button(purpose+"-"+i,esc(state().players[i].name),"secondary")).join("")+'</div>');
+}
+function seatAction(purpose,who){
+  if(purpose==="trade")return tradeForm(who);
+  show("bankruptcy","Hakeudutko konkurssiin?",'<div class="modal-content"><p>'+
+    esc(state().players[who].name)+' putoaa pelistä pysyvästi. Tontit palautuvat pankille.</p>'+
+    button("close","Jatka peliä")+button("confirm-out-"+who,"Hakeudu konkurssiin","secondary")+'</div>');
+}
+function tradeForm(who){
+  const s=state();
+  const balance=s.players[who].cash-(s.auction?.leader===who?s.auction.price:0);
+  const options=G.board.map((t,i)=>({t,i,o:s.deeds[i].owner})).filter(({i,o})=>o>=0&&o!==who&&G.tradeable(s,i,o));
   if(!options.length){show("trade","Tonttikauppa","<p>Muilla pelaajilla ei vielä ole myytäviä tontteja. Voit tehdä tarjouksen, kun vastustaja omistaa rakentamattoman kohteen.</p>");return;}
-  const own=G.holdings(s,s.turn).filter(i=>G.tradeable(s,i,s.turn));
-  show("trade","Tee vaihtotarjous",'<form class="form" id="offer-form"><label class="field">Haluan ostaa<select name="tile">'+options.map(({t,i,o})=>'<option value="'+i+'">'+t.name+' · '+esc(s.players[o].name)+'</option>').join("")+'</select></label>'+
+  const own=G.holdings(s,who).filter(i=>G.tradeable(s,i,who));
+  show("trade","Tee vaihtotarjous",'<form class="form" id="offer-form" data-seat="'+who+'"><label class="field">Haluan ostaa<select name="tile">'+options.map(({t,i,o})=>'<option value="'+i+'">'+t.name+' · '+esc(s.players[o].name)+'</option>').join("")+'</select></label>'+
     '<label class="field">Annan vaihdossa<select name="give"><option value="">Pelkkää rahaa</option>'+own.map(i=>'<option value="'+i+'">'+G.board[i].name+'</option>').join("")+'</select></label>'+
-    '<label class="field">Maksan lisäksi (€)<input name="price" type="number" min="0" max="'+s.players[s.turn].cash+'" required step="1" value="'+Math.min(s.players[s.turn].cash,options[0].t.price)+'"></label><button class="action">Lähetä tarjous</button></form>');
+    '<label class="field">Maksan lisäksi (€)<input name="price" type="number" min="0" max="'+balance+'" required step="1" value="'+Math.min(balance,options[0].t.price)+'"></label><button class="action">Lähetä tarjous</button></form>');
 }
 function review(){
-  const s=state();if(s.phase!=="trade")return;const o=s.offer;
-  show("review","Ostotarjous",'<div class="modal-content"><p>'+esc(s.players[o.buyer].name)+' tarjoaa kohteestasi <strong>'+G.board[o.tile].name+'</strong> '+(o.giveTile!=null?G.board[o.giveTile].name+' + ':'')+cash(o.price)+'. Myyjä: '+esc(s.players[o.seller].name)+'.</p>'+(canAct()?button("accept","Hyväksy tarjous")+button("reject","Hylkää tarjous","secondary"):'<p>Odotetaan myyjän päätöstä.</p>')+'</div>');
+  const s=state(),o=s.offer;if(!o)return;
+  const seats=humanSeats(s);
+  $("#dialog").dataset.offer=JSON.stringify(o);
+  show("review","Ostotarjous",'<div class="modal-content"><p>'+esc(s.players[o.buyer].name)+
+    ' tarjoaa kohteesta <strong>'+G.board[o.tile].name+'</strong> '+(o.giveTile!=null?G.board[o.giveTile].name+' + ':'')+
+    cash(o.price)+'. Myyjä on '+esc(s.players[o.seller].name)+'.</p>'+
+    (seats.includes(o.seller)?button("accept","Hyväksy tarjous")+button("reject","Hylkää tarjous","secondary"):'<p>Odotetaan myyjän päätöstä.</p>')+
+    (seats.includes(o.buyer)?button("cancel","Peru tarjous","secondary"):"")+'</div>');
 }
 function menu(){
   const option=(act,ic,title,detail)=>'<button data-action="'+act+'" class="menu-option">'+icon(ic)+'<span><strong>'+title+'</strong><small>'+detail+'</small></span></button>';
@@ -455,7 +502,7 @@ function lobby(){
     (room.game?button("close","Palaa peliin"):room.you===0?button("start-room","Aloita verkkopeli","action",room.seats.length<2||busy):'<p>Isäntä aloittaa pelin, kun kaikki ovat mukana.</p>')+
     button("leave","Poistu huoneesta","linkbtn")+'</div>');
 }
-function rules(){show("rules","Pelisäännöt",'<div class="modal-content"><h3>Kierrä Naantalia</h3><p>Jokaisella on alussa 1 500 €. Heitä kahta noppaa, liiku silmäluvun verran ja nosta 200 € ohittaessasi lähdön. Tuplilla saat uuden heiton. Kolmannet peräkkäiset tuplat vievät suoraan putkaan.</p><h3>Osta ja rakenna</h3><p>Voit ostaa vapaan kohteen laudassa näkyvällä hinnalla tai laittaa sen huutokauppaan. Huutokauppa alkaa puolesta hinnasta, ja jokainen korotus on vähintään 10 €. Vetäytynyt pelaaja ei voi enää korottaa. Toisen omistamalla tontilla maksat vuokran. Koko väriryhmä tuplaa perusvuokran. Rakenna sen jälkeen omistuksista enintään yksi talo vuorossa ja kolme tontille. Kolmen talon jälkeen voit avata hotellin. Hotellin vuokra on kaksitoista kertaa perusvuokra.</p><h3>Tarjoa kauppaa</h3><p>Kauppa-painikkeella voit tarjota käteistä ja oman rakentamattoman tonttisi toisen tontista kerran vuorossa. Myyjä päättää hyväksyykö tarjouksen. Rakennettuja väriryhmiä ei voi myydä.</p><h3>Voita peli</h3><p>Jos käteinen ei riitä pakolliseen maksuun, menet konkurssiin. Jäljellä oleva käteinen ja tontit siirtyvät velkojalle. Viimeinen pelaaja voittaa. Viimeisen kierroksen jälkeen voiton ratkaisee käteisen, tonttien ja talojen yhteisarvo. Tasatulos jaetaan.</p></div>');}
+function rules(){show("rules","Pelisäännöt",'<div class="modal-content"><h3>Kierrä Naantalia</h3><p>Jokaisella on alussa 1 500 €. Heitä kahta noppaa, liiku silmäluvun verran ja nosta 200 € ohittaessasi lähdön. Tuplilla saat uuden heiton. Kolmannet peräkkäiset tuplat vievät suoraan putkaan.</p><h3>Osta ja rakenna</h3><p>Voit ostaa vapaan kohteen laudassa näkyvällä hinnalla tai laittaa sen huutokauppaan. Huutokauppa alkaa puolesta hinnasta, ja jokainen korotus on vähintään 10 €. Jokainen tarjous käynnistää viiden sekunnin kellon uudelleen. Vetäytynyt pelaaja ei voi enää korottaa. Toisen omistamalla tontilla maksat vuokran. Koko väriryhmä tuplaa perusvuokran. Rakenna sen jälkeen omistuksista enintään yksi talo vuorossa ja kolme tontille. Kolmen talon jälkeen voit avata hotellin. Hotellin vuokra on kaksitoista kertaa perusvuokra.</p><h3>Tarjoa kauppaa</h3><p>Kauppa-painikkeella voit tarjota käteistä ja oman rakentamattoman tonttisi toisen tontista myös muiden vuoroilla. Myyjä päättää hyväksyykö tarjouksen. Rakennettuja väriryhmiä ei voi myydä.</p><h3>Voita peli</h3><p>Voit hakeutua konkurssiin milloin tahansa. Jos käteinen ei riitä pakolliseen maksuun, menet konkurssiin. Jäljellä oleva käteinen ja tontit siirtyvät velkojalle. Viimeinen pelaaja voittaa. Viimeisen kierroksen jälkeen voiton ratkaisee käteisen, tonttien ja talojen yhteisarvo. Tasatulos jaetaan.</p></div>');}
 function results(){const s=state();show("results","Lopputulokset",'<div class="modal-content">'+s.players.map((p,i)=>({p,i,value:G.worth(s,i)})).sort((a,b)=>Number(a.p.out)-Number(b.p.out)||b.value-a.value).map(({p,value})=>stat(esc(p.name),p.out?"Konkurssi":cash(value))).join("")+button("new","Pelivalikko")+'</div>');}
 async function roomStart(){if(!room||busy)return;busy=true;const cred=credentials;try{const data=await request("/api/rooms/"+room.code+"/start","POST",{rev:room.rev},cred.token);if(credentials===cred){close();acceptView(data);}}catch(e){pulse(e.message);}finally{busy=false;render();void sync();}}
 document.addEventListener("change",e=>{if(e.target.form?.id==="local-form"&&e.target.name==="count"){capture(e.target.form);formCount=Number(e.target.value);localForm();}});
@@ -466,7 +513,7 @@ document.addEventListener("submit",async e=>{
   if(form.id==="offer-form"){
     const price=Number(d.get("price")),giveTile=d.get("give")===""?null:Number(d.get("give"));
     if(price===0 && giveTile===null){pulse("Valitse vaihtotontti tai tarjoa rahaa.");return;}
-    close();await act("offer",{tile:Number(d.get("tile")),giveTile,price});return;
+    close();await act("offer",{tile:Number(d.get("tile")),giveTile,price},Number(form.dataset.seat));return;
   }
   if(form.id==="net-form"&&!busy){const name=G.cleanName(d.get("name"));if(!name)return;const join=form.dataset.mode==="join";
     busy=true;form.querySelector('button').disabled=true;
@@ -494,10 +541,16 @@ document.addEventListener("click",async e=>{
   if(el.dataset.tile!==undefined){tileInfo(Number(el.dataset.tile));return;}
   if(el.dataset.player!==undefined){playerInfo(Number(el.dataset.player));return;}
   const a=el.dataset.action;
-  if(["roll","buy","auction","fold","end","accept","reject"].includes(a)){close();await act(a);return;}
+  if(/^(trade|bankruptcy)-[0-3]$/.test(a)){seatAction(a.split("-")[0],Number(a.at(-1)));return;}
+  if(/^confirm-out-[0-3]$/.test(a)){close();await act("bankrupt",{},Number(a.at(-1)));return;}
+  if(["accept","reject","cancel"].includes(a)){
+    const o=state().offer;close();
+    if(o)await act(a,{},a==="cancel"?o.buyer:o.seller);
+    return;
+  }
+  if(["roll","buy","auction","end"].includes(a)){close();await act(a);return;}
   switch(a){
     case "invite":if(room)lobby();else online();break;
-    case "bid":if(state().auction)await act("bid",{price:G.minimumBid(state())});break;
     case "camera":{
       const on=!$(".board-shell").classList.contains("in-3d");
       setCamera(on);save("kortteli.camera3d",on);break;
@@ -519,7 +572,8 @@ document.addEventListener("click",async e=>{
     case "close":close();break;case "rules":rules();break;case "new":menu();break;case "localform":localForm();break;case "settings":settings();break;
     case "online":case "create-tab":online("create");break;case "join-tab":online("join");break;case "lobby":lobby();break;case "start-room":await roomStart();break;
     case "log":show("log","Sataman lokikirja",history(journal.lines));break;case "assets":playerInfo(room?room.you:state().turn);break;
-    case "trade":tradeForm();break;case "review":review();break;case "results":results();break;
+    case "bankruptcy":pickSeat(a);break;
+    case "trade":if(state().offer)review();else pickSeat(a);break;case "review":review();break;case "results":results();break;
     case "build":{const id=activeId;close();await act("build",{tile:id});break;}
     case "leave":show("leave","Palaa paikallispeliin",'<div class="modal-content"><p>Jos peli on käynnissä, luovutat ja omistuksesi palautuvat pankille. Muut pelaajat voivat jatkaa.</p>'+button("confirm-leave","Poistu huoneesta")+button("lobby","Peruuta","secondary")+'</div>');break;
     case "confirm-leave":{
@@ -536,6 +590,10 @@ document.addEventListener("click",async e=>{
 });
 render();
 if(credentials){void sync();}else if(new URLSearchParams(location.search).has("huone"))online("join");
-setInterval(()=>{if(!document.hidden)void sync();},1200);
+setInterval(()=>{
+  if(!room && !credentials && G.expireAuction(local)){save(localKey,local);render();}
+  if(!document.hidden && room?.game?.auction)void sync();
+},200);
+setInterval(()=>{if(!document.hidden && !room?.game?.auction)void sync();},900);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)void sync();});
 

@@ -933,54 +933,6 @@ html:has(.room-window[open]) {overflow:hidden}
   .room-window .dialog-head,.chat-form {padding-block:5px}
   #chat {padding-block:8px}
 }
-/* The current bidder is also the highlighted pawn in the player list. */
-.board-center #roll-action.auction-sheet {
-  display:grid;grid-template-columns:minmax(0,1fr);max-width:58cqi;gap:1.5cqi;
-  max-height:70cqi;overflow:auto;overscroll-behavior:contain;padding:2.2cqi 2.5cqi;
-  color:white;background:#211c34;border-radius:1.6cqi;border:1px solid #bdb1df40;
-  box-shadow:0 2cqi 5cqi #0e0a1f85;font-size:2cqi;font-variant-numeric:tabular-nums
-}
-.auction-head,.auction-price,.standing,.bidder,.cannot-bid {display:flex;align-items:center;gap:1cqi;min-width:0}
-.auction-head {font-size:1.8cqi;color:#c9c1df}
-.auction-head strong {font-weight:630;letter-spacing:.055em;text-transform:uppercase;color:#c5b7ff;margin-right:auto}
-.auction-head .deadline {font-size:inherit;color:#ffd483}
-.auction-sheet .deed-preview {justify-content:start;padding:.8cqi;gap:1.5cqi;background:#332b4c;text-align:left}
-.auction-sheet .deed-preview .place-thumb {width:10.5cqi;height:7.3cqi}
-.auction-sheet .deed-preview>.symbol:last-child {margin-left:auto;margin-right:1cqi}
-.auction-item {display:grid;gap:.45cqi;font-size:2.6cqi}
-.auction-item small {font-size:1.85cqi;color:#d1cbe4}
-.auction-price {padding:.2cqi 0 .95cqi;border-bottom:1px solid #ffffff24;color:#c9c3e1}
-.auction-price>strong {color:#80ead1;white-space:nowrap;font-size:3.85cqi}
-.auction-price>span {flex:none}
-.standing,.bidder strong {overflow-wrap:anywhere;color:white;font-weight:600;min-width:0}
-.standing {margin-left:auto}
-.auction-face {width:3.6cqi}
-.bidder {text-align:left}
-.bidder span:last-child {color:#dad4f0;margin-left:auto;white-space:nowrap}
-.bid-balance {text-align:center;color:#c9c2de;font-size:1.84cqi}
-.board-center #roll-action .quick-bids {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.board-center #roll-action .quick-bids .button {flex-direction:column;gap:.2cqi;background:#44365f;white-space:nowrap;max-width:100%;padding:.9cqi .3cqi}
-.board-center #roll-action .quick-bids .button:hover:enabled {background:#604886}
-.quick-bids small {color:#d9ceff;font-size:.86em}
-.quick-bids strong {font-size:1.23em}
-.auction-sheet .dialog-form {grid-template-columns:minmax(0,1fr) auto auto;gap:1cqi}
-.auction-sheet input {width:100%;min-width:0;padding:.6cqi 1.3cqi;font-size:max(16px,2.2cqi);border-radius:.7cqi}
-.auction-sheet .field-error {grid-column:1/-1;grid-row:2;font-size:1.8cqi}
-.auction-sheet .field-error:empty {display:none}
-.cannot-bid {justify-content:space-between}
-@media (max-width:660px) {
-  .board-center #roll-action.auction-sheet {max-width:69cqi;gap:1.4cqi;padding:2cqi 2.1cqi;font-size:2.78cqi}
-  .auction-head {font-size:2.38cqi}
-  .auction-item {font-size:3.35cqi}
-  .auction-item small,.bid-balance {font-size:2.6cqi}
-  .auction-sheet .deed-preview .place-thumb {width:12cqi;height:8.6cqi}
-  .auction-price {font-size:2.55cqi}
-  .auction-price strong {font-size:4.15cqi}
-  .auction-face {width:4.8cqi}
-  .board-center #roll-action.auction-sheet .button {font-size:3cqi;min-height:9.25cqi;padding:.5cqi 1.9cqi}
-  .board-center #roll-action.auction-sheet .quick-bids .button {min-height:10.5cqi}
-}
-
 .meme-list .card-drawn {display:flex;flex-direction:column}
 .meme-list .card-meme {width:100%;flex:none}
 .sample-sound {color:#d8cdf9;border-top:1px solid #ffffff17;width:100%;margin-top:auto;display:flex;gap:8px;align-items:center;justify-content:center;min-height:42px;font-size:14px}

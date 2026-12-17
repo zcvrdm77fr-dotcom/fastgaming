@@ -88,3 +88,7 @@ header{background:#122c2a;border-bottom:3px double #b29d6e}
 #board-dice .die{position:relative;width:clamp(29px,6cqw,65px);height:clamp(29px,6cqw,65px);padding:clamp(4px,.9cqw,10px);border-radius:16%}
 #board-dice:enabled:hover .die{filter:brightness(1.08);box-shadow:1px 4px 0 #a6a8c0,0 0 12px #fff6bf}
 #walk-note{top:calc(50% + clamp(24px,5cqw,52px));transform:translateX(-50%)}
+
+.management {flex-wrap:wrap;gap:6px}
+.management .linkbtn {flex:1 1 auto;min-height:36px}
+.management [data-action=bankruptcy] {color:#ffa6ac}

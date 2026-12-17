@@ -3,9 +3,9 @@ import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
 import { cardPhoto } from './art.js?v=1.14.0';
 import { decksFor } from './cards.js?v=1.14.0';
-import { applyAction, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.14.0';
-import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.14.0';
-import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, spaRent } from './board.js?v=1.13.0';
+import { applyAction, expireDecision, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.15.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.15.0';
+import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, spaRent } from './board.js?v=1.15.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.11.0';
 
 
@@ -181,6 +181,7 @@ function returnToRoom(entry) {
 function playerFor(id) { return game?.players.find(player => player.id === id); }
 function me() { return playerFor(session?.playerId); }
 function myTurn() { return game?.status === 'playing' && game.turn === session?.playerId; }
+function sharedDevice() { return localGame && !localGame.solo; }
 function canManage() { return myTurn() && ['roll', 'purchase', 'end', 'debt'].includes(game.phase); }
 function holdings(id) { return board.filter(tile => game?.assets[tile.id]?.owner === id); }
 
@@ -259,7 +260,7 @@ async function request(path, { data, token = session?.token, signal } = {}) {
   try { result = await response.json(); }
   catch { throw new Error('Pelipalvelimen vastausta ei saatu.'); }
   const date = Date.parse(response.headers.get('date'));
-  if (Number.isFinite(date)) clockOffset = date - Date.now();
+  if (Number.isFinite(date) && !game?.serverNow) clockOffset = date - Date.now();
   if (!response.ok) {
     if (result.state) applyState(result.state);
     throw Object.assign(new Error(result.error || 'Pelipalvelin ei hyväksynyt pyyntöä.'), { status: response.status });
@@ -267,12 +268,13 @@ async function request(path, { data, token = session?.token, signal } = {}) {
   return result;
 }
 
-async function act(type, details = {}, onSuccess) {
-  if (!game || actionPending || (game.status === 'playing' && table.classList.contains('tossing'))) return;
+async function act(type, details = {}, onSuccess, seat) {
+  if (!game || actionPending || (game.status === 'playing' && table.classList.contains('tossing') && !['bankrupt','proposeTrade','acceptTrade','cancelTrade','declineTrade','bid','passBid'].includes(type))) return;
   if (localGame) {
     try {
       const next = structuredClone(localGame);
-      const actor = !next.solo && ['acceptTrade', 'declineTrade'].includes(type) ? next.offer?.to : session.playerId;
+      const actor = next.solo ? next.host : seat ?? (['acceptTrade', 'declineTrade'].includes(type)
+        ? next.offer?.to : type === 'cancelTrade' ? next.offer?.from : session.playerId);
       applyAction(next, actor, { ...details, type }, Date.now());
       const reply = next.solo && type === 'proposeTrade' && replyToTrade(next);
       commitLocal(next);
@@ -449,7 +451,7 @@ async function followSnapshots(signal) {
       }
       streamStatus = 'live';
       retry = 1000;
-      delay = document.hidden ? 6500 : 1100;
+      delay = document.hidden ? 6500 : game?.auction ? 250 : 950;
     } catch (error) {
       if (signal.aborted) return;
       if (error.status === 401 || error.status === 404) {
@@ -489,7 +491,7 @@ async function connect() {
       }
       if (!result.ok) throw new Error('Yhteys pelihuoneeseen ei auennut.');
       const date = Date.parse(result.headers.get('date'));
-      if (Number.isFinite(date)) clockOffset = date - Date.now();
+      if (Number.isFinite(date) && !game?.serverNow) clockOffset = date - Date.now();
       streamStatus = 'live';
       delay = 700;
       renderConnection();
@@ -541,6 +543,7 @@ function applyState(state) {
     if (matchMedia('(max-width: 975px)').matches) table.scrollIntoView({block:'center'});
   }
   const previous = game;
+  if (Number.isFinite(state.serverNow)) clockOffset = state.serverNow - Date.now();
   game = state;
   if (game.inviteKey) {
     const currentInvite = activeOptions().privateRoom ? game.inviteKey : '';
@@ -582,13 +585,21 @@ function applyState(state) {
   markChatRead();
 }
 
+function settleLocalAuction() {
+  if (!localGame?.auction || Date.now() < localGame.deadline) return false;
+  const next = structuredClone(localGame);
+  expireDecision(next, Date.now());
+  commitLocal(next);
+  return true;
+}
+
 function clock() {
   const timer = byId('deadline');
-  if (!timer || !game?.deadline || localGame) return;
+  if (!timer || game?.auction || !game?.deadline || localGame) return;
   const seconds = Math.max(0, Math.ceil((game.deadline - Date.now() - clockOffset) / 1000));
   timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} jäljellä`;
 }
-setInterval(clock, 250);
+setInterval(() => { if (!settleLocalAuction()) clock(); }, 100);
 
 function renderConnection() {
   const indicator = byId('connection');
@@ -597,7 +608,23 @@ function renderConnection() {
   indicator.dataset.mode = streamStatus;
 }
 
+function renderAuction() {
+  const auction = game?.auction;
+  if (!auction || (game.solo && me()?.bankrupt)) return window.showAuctionPanel(null);
+  const tile = board[auction.tile];
+  const seats = game.players.filter(p => !p.bankrupt && !p.bot && (sharedDevice() || p.id === session.playerId));
+  window.showAuctionPanel({
+    tile, color: groups[tile.group]?.color, price: auction.bid, min: auction.bid + 10,
+    players: new Map(game.players.map(p => [p.id, { ...p, color: tokens[p.color ?? p.seat].color }])),
+    seats: seats.map(p => p.id), leader: auction.leader, bidders: auction.bidders,
+    remaining: () => game.deadline - Date.now() - (localGame ? 0 : clockOffset),
+    bid: (id, amount) => act('bid', { amount }, null, id).catch(() => {}),
+    fold: id => act('passBid', {}, null, id).catch(() => {}),
+  });
+}
+
 function renderStage() {
+  renderAuction();
   document.body.dataset.phase = game?.status ?? 'setup';
   const eyebrow = node('p', 'eyebrow');
   const title = node('h2');
@@ -739,7 +766,8 @@ function renderStage() {
   title.textContent = myTurn() && (!localGame || game.solo) ? 'Sinun vuorosi' : `Vuorossa ${turnPlayer?.name}`;
   const timer = node('span', 'deadline');
   timer.id = 'deadline';
-  timer.hidden = Boolean(localGame);
+  if (current && !current.bankrupt) support.append(button('Konkurssi', () => choosePlayer(confirmBankruptcy), 'button button-danger'));
+  timer.hidden = Boolean(localGame) || !!game.auction;
   description.after(timer);
   clock();
   // Wait for dice and pawn before accepting a new decision.
@@ -760,7 +788,7 @@ function renderStage() {
     } else description.textContent = turnPlayer.name + ' miettii, antaako 20 €.';
   } else if (game.phase === 'auction') {
     title.textContent = 'Huutokauppa · ' + board[game.auction.tile].name;
-    showAuction(rollAction, current, timer);
+    description.textContent = 'Jokainen tarjous palauttaa kelloon 5 sekuntia.';
   } else if (game.phase === 'roll') {
     description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : '';
     if (myTurn()) {
@@ -789,7 +817,7 @@ function renderStage() {
     description.textContent = `${turnPlayer.name} on velkaa ${euro(game.debt.amount)} (${game.debt.reason}).`;
     if (myTurn()) {
       description.append(document.createElement('br'), document.createTextNode('Hanki rahaa myymällä rakennuksia, panttaamalla tontti tai käymällä kauppaa.'));
-      rollAction.append(button('Omat kohteet', () => portfolio(current.id)), button('Konkurssi', confirmBankruptcy, 'button button-danger'));
+      rollAction.append(button('Omat kohteet', () => portfolio(current.id)));
     }
   } else {
     if (!myTurn()) description.textContent = game.solo ? game.log.at(-1)?.text : 'Odotetaan vuoron päättymistä.';
@@ -841,7 +869,7 @@ function palettePicker(selected, onPick, unavailable = [], label = 'Nappulan vä
   return box;
 }
 
-const actingId = () => game?.auction?.bidder ?? game?.turn;
+const actingId = () => game?.auction ? game.auction.leader : game?.turn;
 const visitorsAt = id => game && game.status !== 'lobby'
   ? game.players.filter(p => !p.bankrupt && p.position === id) : [];
 const squareName = id => ['event','post'].includes(board[id].type)
@@ -856,7 +884,7 @@ function fillVisitors(list, id) {
   for (const player of people) {
     const line = node('span','visitor');
     line.append(playerToken(player,'visitor-face'),node('span','',player.name));
-    if (player.id === actingId()) line.append(node('small','','Vuorossa'));
+    if (player.id === actingId()) line.append(node('small','',game.auction ? 'Johdossa' : 'Vuorossa'));
     list.append(line);
   }
 }
@@ -1058,77 +1086,6 @@ function deedPreview(tile) {
   view.insertAdjacentHTML('beforeend',icon('chevron'));
   view.setAttribute('aria-label', 'Näytä kohteen tiedot · ' + tile.name);
   return view;
-}
-
-function showAuction(container, current, timer) {
-  const auction = game.auction;
-  const next = playerFor(auction.bidder);
-  const leader = playerFor(auction.leader);
-  const bidding = next.id === current?.id;
-  const tile = board[auction.tile];
-  const minimum = auction.bid + 10;
-  container.className = 'auction-sheet';
-  const head = node('div','auction-head');
-  head.append(node('strong','','Huutokauppa'),node('span','',auction.bidders.length + ' mukana'),timer);
-  const item = deedPreview(tile);
-  const title = node('span','auction-item');
-  title.append(node('strong','',tile.name),node('small','','Ostohinta ' + euro(tile.price)));
-  item.querySelector('strong').replaceWith(title);
-  const offer = node('div','auction-price');
-  offer.setAttribute('aria-live','polite');
-  const standing = node('div','standing');
-  if (leader) {
-    standing.append(playerToken(leader,'auction-face'),node('span','',leader.name));
-  }
-  offer.append(node('span','',leader ? 'Korkein tarjous' : 'Avaustarjous'),node('strong','',euro(leader ? auction.bid : minimum)),standing);
-  const turn = node('div','bidder');
-  const personal = bidding && (!localGame || game.solo);
-  turn.append(playerToken(next,'auction-face'),
-    node('strong','',personal ? 'Sinun tarjousvuorosi' : 'Vuorossa ' + next.name),
-    node('span','','Saldo ' + euro(next.cash)));
-  container.append(head, item, offer, turn);
-  if (!bidding) return;
-  const pass = actionButton('Luovu', 'passBid');
-  pass.title = 'Poistu tästä huutokaupasta';
-  pass.setAttribute('aria-label','Luovu huutokaupasta');
-  if (current.cash < minimum) {
-    const insufficient = node('div','cannot-bid');
-    insufficient.append(node('span','','Saldo ei riitä. Vähimmäistarjous on ' + euro(minimum) + '.'),pass);
-    container.append(insufficient);
-    return;
-  }
-  const quick = node('div','quick-bids');
-  for (const increment of [10, 50, 100]) {
-    const value = auction.bid + increment;
-    const choice = actionButton('', 'bid', { details: { amount: value }, disabled: value > current.cash });
-    choice.append(node('small','',leader ? '+' + euro(increment) : 'Tarjoa'),node('strong','',euro(value)));
-    choice.setAttribute('aria-label','Tarjoa ' + euro(value));
-    choice.title = 'Tarjoa heti ' + euro(value);
-    quick.append(choice);
-  }
-  const bid = node('input');
-  bid.type = 'number';
-  bid.id = 'bid-amount';
-  bid.required = true;
-  bid.inputMode = 'numeric';
-  bid.min = minimum;
-  bid.max = current.cash;
-  bid.value = minimum;
-  bid.setAttribute('aria-label', 'Oma tarjous euroina');
-  const balance = node('p','bid-balance');
-  const update = () => {
-    const amount = bid.valueAsNumber;
-    const valid = Number.isSafeInteger(amount) && amount >= minimum && amount <= current.cash;
-    balance.textContent = valid ? 'Voiton jälkeen sinulle jää ' + euro(current.cash - amount)
-      : 'Tarjoa kokonaisin euroin ' + euro(minimum) + ' – ' + euro(current.cash);
-    controls.submit.disabled = !valid;
-  };
-  const controls = formWithSubmit('Tarjoa', () => act('bid', { amount: bid.valueAsNumber }));
-  controls.form.prepend(bid);
-  controls.form.append(pass);
-  bid.addEventListener('input',update);
-  update();
-  container.append(quick, controls.form, balance);
 }
 
 let tileElements = [];
@@ -1333,9 +1290,9 @@ function renderRoomTools() {
   for (const id of ['chat-turn','activity-turn']) {
     const back = byId(id);
     const bidding = game?.phase === 'auction';
-    const turn = bidding ? game.auction?.bidder === session?.playerId : myTurn();
+    const turn = bidding ? game.auction.bidders.includes(session?.playerId) && game.auction.leader !== session?.playerId : myTurn();
     back.hidden = !turn || Boolean(localGame);
-    back.textContent = bidding ? 'Tarjousvuorosi · Palaa peliin' : 'Vuorosi · Palaa peliin';
+    back.textContent = bidding ? 'Huutokauppa · Palaa peliin' : 'Vuorosi · Palaa peliin';
   }
 }
 function markChatRead() {
@@ -1504,11 +1461,24 @@ function hostDialog() {
   content.append(actions);
 }
 
-function confirmBankruptcy() {
+function choosePlayer(run) {
+  if (!sharedDevice()) return run(me());
+  const content = openDialog('Kuka pelaa?');
+  const choices = node('div', 'dialog-actions');
+  for (const p of game.players.filter(p => !p.bankrupt && !p.bot)) {
+    choices.append(button(p.name, () => run(p)));
+  }
+  content.append(choices);
+}
+
+function confirmBankruptcy(player) {
   const content = openDialog('Hakeudutko konkurssiin?');
-  content.append(node('p', '', 'Pelisi päättyy. Käteinen ja tontit siirtyvät velkojalle. Jos velkoja on pankki, tontit palautuvat pankille.'));
+  const creditor = game.turn === player.id && playerFor(game.debt?.creditor);
+  content.append(node('p', '', player.name + ' putoaa pelistä pysyvästi. ' +
+    (creditor ? 'Käteinen ja tontit siirtyvät pelaajalle ' + creditor.name + '.' : 'Tontit palautuvat pankille.')));
   const actions = node('div', 'dialog-actions');
-  actions.append(button('Jatka peliä', () => dialog.close()), actionButton('Hakeudu konkurssiin', 'bankrupt', { style: 'danger', after: () => dialog.close() }));
+  actions.append(button('Jatka peliä', () => dialog.close()), button('Hakeudu konkurssiin', () =>
+    act('bankrupt', {}, () => dialog.close(), player.id).catch(() => {}), 'button button-danger'));
   content.append(actions);
 }
 
@@ -1670,8 +1640,7 @@ function viewTile(id) {
   content.append(actions);
 }
 
-function tradeDialog() {
-  const current = me();
+function tradeDialog(current) {
   const content = openDialog('Tee kauppatarjous');
   const partner = node('select');
   const partnerLabel = node('label', '', 'Kauppakumppani');
@@ -1691,7 +1660,7 @@ function tradeDialog() {
     return act('proposeTrade', {
       target: partner.value, giveCash: byId('give-cash').valueAsNumber, takeCash: byId('take-cash').valueAsNumber,
       giveDeeds: readSide('give'), takeDeeds: readSide('take'),
-    }, () => dialog.close());
+    }, () => dialog.close(), current.id);
   });
   function side(player, key, label) {
     const set = node('fieldset');
@@ -1699,7 +1668,7 @@ function tradeDialog() {
     const cash = field('Käteinen (€)', `${key}-cash`, 'number');
     cash.input.value = '0';
     cash.input.min = '0';
-    cash.input.max = player.cash;
+    cash.input.max = player.cash - (game.auction?.leader === player.id ? game.auction.bid : 0);
     cash.input.required = true;
     set.append(cash.row);
     for (const tile of holdings(player.id)) {
@@ -1741,10 +1710,10 @@ function renderOffer() {
   if (panel.hidden) return;
   if (!offer) {
     const row = node('div', 'panel-heading');
-    const create = button('Tee tarjous', tradeDialog, 'button button-primary', !canManage() || table.classList.contains('tossing'));
+    const create = button('Tee tarjous', () => choosePlayer(tradeDialog), 'button button-primary', !me() || me().bankrupt);
     create.insertAdjacentHTML('afterbegin', icon('plus'));
     row.append(node('h2', '', 'Kaupat'), create);
-    panel.append(row, node('p', '', canManage() ? 'Voit vaihtaa rahaa ja kohteita toisen pelaajan kanssa.' : 'Voit tehdä tarjouksen omalla vuorollasi.'));
+    panel.append(row, node('p', '', 'Voit vaihtaa rahaa ja kohteita myös muiden vuoroilla.'));
     return;
   }
   const from = playerFor(offer.from);
@@ -1757,7 +1726,7 @@ function renderOffer() {
   if ((localGame && !localGame.solo) || offer.to === session?.playerId) {
     panel.append(actionButton('Hyväksy', 'acceptTrade', { details, style: 'primary' }), actionButton('Hylkää', 'declineTrade', { details }));
   }
-  if (offer.from === session?.playerId) panel.append(actionButton('Peru tarjous', 'cancelTrade', { details }));
+  if (sharedDevice() || offer.from === session?.playerId) panel.append(actionButton('Peru tarjous', 'cancelTrade', { details }));
 }
 
 function eraseBrowserData() {
@@ -2091,9 +2060,9 @@ function queueBot() {
   if (!nextBot(state) || table.classList.contains('tossing') || document.hidden) return;
   const showCard = state.card && state.phase !== 'auction';
   const delay = showCard ? (fastBots ? 550 : 1550) : fastBots ? 125 :
-    state.phase === 'auction' ? 230 : 425;
+    state.phase === 'auction' ? 750 : 425;
   botTimer = setTimeout(() => {
-    if (localGame !== state || document.hidden) return;
+    if (localGame !== state || document.hidden || settleLocalAuction()) return;
     const next = structuredClone(state);
     if (playSoloStep(next)) commitLocal(next);
   }, delay);
@@ -2108,6 +2077,7 @@ function commitLocal(next) {
 function setLocal(state) {
   const entering = !localGame;
   if (entering) retireGyms(state);
+  if (state.auction && state.deadline > Date.now() + 5000) state.deadline = Date.now() + 5000;
   localGame = state;
   code = inviteToken = '';
   session = {playerId: state.solo ? state.host : (state.auction?.bidder ?? state.turn ?? state.winner)};

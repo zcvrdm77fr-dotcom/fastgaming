@@ -47,6 +47,18 @@ const rate = new Map();
 
 const staticTypes = {
   '/': 'text/html; charset=utf-8',
+  '/kortteli/shared/auction.js': 'text/javascript; charset=utf-8',
+  '/kortteli/shared/auction.css': 'text/css; charset=utf-8',
+  '/game.js': 'text/javascript; charset=utf-8',
+  '/solo.js': 'text/javascript; charset=utf-8',
+  '/cards.js': 'text/javascript; charset=utf-8',
+  '/art.js': 'text/javascript; charset=utf-8',
+  '/dice.js': 'text/javascript; charset=utf-8',
+  '/sound.js': 'text/javascript; charset=utf-8',
+  '/invite.js': 'text/javascript; charset=utf-8',
+  '/shared/icons.js': 'text/javascript; charset=utf-8',
+  '/shared/table.css': 'text/css; charset=utf-8',
+  '/shared/harbor.svg': 'image/svg+xml',
   '/app.js': 'text/javascript; charset=utf-8',
   '/board.js': 'text/javascript; charset=utf-8',
   '/options.js': 'text/javascript; charset=utf-8',
@@ -196,7 +208,7 @@ export async function handleHarborRequest(req, res) {
     }
     if ((method === 'GET' || method === 'HEAD') && Object.hasOwn(staticTypes, path)) {
       const file = path === '/' ? 'index.html' : path.slice(1);
-      const data = readFileSync(`${root}/public/${file}`);
+      const data = readFileSync(file.startsWith('kortteli/shared/') ? `${root}/../${file}` : `${root}/public/${file}`);
       res.writeHead(200, {
         ...security, 'Content-Type': staticTypes[path], 'Content-Length': data.length,
         'Cache-Control': path === '/' ? 'no-cache' : 'public, max-age=300',
