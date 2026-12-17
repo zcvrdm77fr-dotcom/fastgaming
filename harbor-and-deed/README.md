@@ -1,12 +1,12 @@
 # Harbor & Deed
 
-Harbor & Deed is an original property-trading browser game set in Naantali, Finland. Two to eight players share a 36-space board, buy and develop deeds, negotiate deals, and race to become the last solvent player. The game uses a custom visual identity and a compact layout designed for small screens.
+Harbor & Deed is an original property-trading browser game set in Naantali, Finland. Two to eight players share a 40-space board, buy and develop deeds, negotiate deals, and race to become the last solvent player. The game uses a custom visual identity and a compact layout designed for small screens.
 
 ## Pelaa selaimessa
 
-Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.5.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
+Avaa [Harbor & Deed GitHub Pagesissa](https://nlimonopoly.space/harbor-and-deed/public/?v=1.16.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
 
-GitHub Pages käyttää FastFishin-Supabasen `harbor-rooms`-toimintoa. Pelaajat liittyvät ilman käyttäjätiliä. Palvelin tarkistaa pelipaikan tunnisteen ja tallentaa siirrot PostgreSQL:n `harbor_deed`-skeemaan. Selain hakee muutokset noin kahden sekunnin välein. Huoneen vetäjä voi valita Classic- tai Saaristokierros-kartan ja muuttaa sääntöjä ennen pelin alkua. Yksityiseen huoneeseen tarvitaan koko kutsulinkki. Julkiset aulat näkyvät **Avoimet huoneet** ‑listassa.
+Uudet R-alkuiset huoneet käyttävät FastGamingin Railway-palvelinta. Palvelin tallentaa siirrot SQLiteen ja lähettää tapahtumat kaikille huoneeseen liittyneille selaimille. Aiemmat kutsut ja tallennetut pelipaikat toimivat alkuperäisessä Supabase-palvelussa sen omilla säännöillä. Huoneen vetäjä voi valita Classic- tai Saaristokierros-kartan ja muuttaa sääntöjä ennen pelin alkua. Yksityiseen huoneeseen tarvitaan koko kutsulinkki. Julkiset aulat näkyvät **Avoimet huoneet** ‑listassa.
 
 Muumimailma Stashin pottiasetus ohjaa verot, sakot ja muut pankille oikeasti maksetut rahat potiksi. Pelaajien keskinäiset vuokrat ja kauppamaksut menevät edelleen suoraan maksun saajalle. Ruudulle saapuva pelaaja saa potin.
 
@@ -28,7 +28,7 @@ The app uses Node.js built-ins with zero third-party runtime dependencies. Run `
 
 ## Railway-julkaisu
 
-Yhdistetty palvelu käynnistyy repon juuresta komennolla `npm start`. Railway-palvelun lähde on repon `main`-haara, ja sen Docker-koonnin juurihakemisto voi olla `/` tai nykyisen Kortteli-palvelun `/kortteli`. Kumpikin käynnistää yhteisen palvelimen. Nykyinen verkkotunnus, portti ja tallennuslevy säilytetään.
+Yhdistetty palvelu käynnistyy repon juuresta komennolla `npm start`. Railway-julkaisu käyttää samaa `gh-pages`-version koodia kuin selaimet. Käytä repon juuressa olevaa Dockerfilea ja julkaise palvelin ennen käyttöliittymää. Nykyinen verkkotunnus, portti ja tallennuslevy säilytetään.
 
 Korttelin reitit pysyvät palvelimen juuressa. Harbor & Deedin reitit ovat osoitepolussa `/harbor-and-deed`. Pelien tallenteet ovat eri tiedostoissa. Jos Railway ilmoittaa liitetyn levyn muuttujassa `RAILWAY_VOLUME_MOUNT_PATH`, Harbor & Deed tallentaa sen `harbor-and-deed/`-alikansioon. `HARBOR_DB_PATH` asettaa tarvittaessa erillisen SQLite-polun. Palvelulle riittää yksi instanssi.
 
@@ -47,7 +47,7 @@ Tarkista julkaisun jälkeen `/api/status` (Kortteli), `/harbor-and-deed/healthz`
 
 The server persists accepted actions before broadcasting them. SQLite uses WAL and full synchronization. Back up the entire persistent volume with a storage snapshot or use SQLite's online backup facilities. Restore backups with the service stopped and restrict access to the database directory. Disconnected lobbies, finished rooms, and in-progress rooms expire after one, three, and seven days since their last accepted player request, respectively. Room presence exists in memory and rebuilds on reconnect.
 
-## GitHub Pagesin huonepalvelu
+## Aiemmat Supabase-huoneet
 
 Palvelintoiminto käyttää samaa pelimoottoria kuin paikallinen Node-palvelin. Tietokannan rivin lukitus estää kahta samanaikaista siirtoa muuttamasta samaa vuoroa. Huoneen ajastin ja botit etenevät, kun huoneeseen yhdistetyt selaimet hakevat tilannetta. Tyhjäksi jääneet huoneet vanhenevat automaattisesti ja niiden tallenteet poistetaan seuraavan huoneen luonnin yhteydessä.
 
@@ -56,13 +56,13 @@ Aja `supabase/migrations/*_harbor_multiplayer_rooms.sql` kohdeprojektin tietokan
 ## Play
 
 - **Move clockwise.** By default everyone starts with €1,500 and receives €200 for passing LÄHTÖ in the upper-left corner. Doubles earn another roll. Three consecutive doubles send you directly to Vankila.
-- **Buy and auction.** Buy an unowned deed when you land there or put it up for auction when auctions are enabled. The auction opens at €10, proceeds in seating order, and bids increase by at least €10. Passing removes a player from that auction. The bank retains an unsold deed.
+- **Buy and auction.** Buy an unowned deed when you land there or put it up for auction when auctions are enabled. Anyone still in the auction can bid immediately. Bidding starts at €10 with a minimum raise of €10. Each valid bid restarts a shared five-second clock. Passing removes a player from that auction. The bank retains an unsold deed.
 - **Collect and build.** Another player landing on an unmortgaged deed pays rent. A complete color group doubles undeveloped property rent. Build and sell improvements evenly across the group. Build level five converts four houses to a hotel. Transport rent starts at €25 and doubles for each additional transport deed you hold. Utility rent is four times the landing roll for one utility or ten times the roll when you own both.
-- **Trade and mortgage.** On your turn, offer cash or deeds to another player. Sell a deed by offering it for cash. Sell all improvements in a group before trading or mortgaging one of its deeds. A mortgage pays half the deed's price. Releasing it costs that principal plus 10%, rounded up to a whole euro. Mortgaged deeds may be traded with their mortgages attached.
+- **Trade and mortgage.** Offer cash or deeds even during another player’s turn. The leading bid stays reserved. Sell a deed by offering it for cash. Sell all improvements in a group before trading or mortgaging one of its deeds. A mortgage pays half the deed's price. Releasing it costs that principal plus 10%, rounded up to a whole euro. Mortgaged deeds may be traded with their mortgages attached.
 - **Leave Vankila.** Pay €50, play a Vara-avain from Posti, or roll doubles. On a third failed attempt, pay bail and move with that same roll. Visiting Vankila through regular movement carries no penalty.
 - **Draw cards.** Yllätys and Posti have separate shuffled decks with fictional events set in Naantali. Draws can move you, charge you, grant cash, or provide a Vara-avain. The activity feed records the result.
-- **Settle debts and win.** Sell improvements back to the bank for half their build cost, mortgage deeds, or trade for cash. A debt settles automatically once the debtor can pay. If they declare bankruptcy or the debt timer expires, they are eliminated. A player creditor receives the remaining cash and deeds. Bank debts send deeds back to the bank. The last active player wins.
-- **Keep the game moving.** Ordinary decisions allow 150 seconds and auction turns allow 30 seconds. When a timer expires, the game advances, auctions the available deed, passes an auction bid, or resolves an unpaid debt. Three missed opening rolls eliminate a player. A fresh roll resets their idle count.
+- **Settle debts and win.** You can declare bankruptcy at any time using Konkurssi and confirming your choice. Sell improvements back to the bank for half their build cost, mortgage deeds, or trade for cash. A debt settles automatically once the debtor can pay. If they declare bankruptcy or the debt timer expires, they are eliminated. A player creditor receives the remaining cash and deeds. Bank debts send deeds back to the bank. The last active player wins.
+- **Keep the game moving.** Ordinary decisions allow 150 seconds. Auctions open with five seconds on the clock. When a timer expires, the game advances, auctions the available deed, closes the auction, or resolves an unpaid debt. Three missed opening rolls eliminate a player. A fresh roll resets their idle count.
 
 Select a board space for its deed, purchase price, rent schedule, and available actions. Open **Omistukset** on your turn to see your deeds. **Laudan ruudut** lists all spaces in play order and makes them easier to read on small screens.
 

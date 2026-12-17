@@ -31,9 +31,11 @@
     if(![12,20,30].includes(roundLimit))throw Error("Tuntematon kierrosmäärä.");
     return { version:1, roundLimit, auction:null, edition:"naantali", doubles:0, extraTurn:false, lastRoll:null, players:seats.map((s,i)=>({name:cleanName(s.name)||"Pelaaja "+(i+1),bot:!!s.bot,cash:1500,pos:0,jailed:false,out:false})),
       deeds:board.map(()=>({owner:-1,houses:0})),turn:0,round:1,phase:"roll",dice:null,offer:null,
-      built:false,traded:false,notice:"",winners:[],log:["Peli alkoi. Jokainen sai 1 500 €."] };
+      built:false,notice:"",winners:[],log:["Peli alkoi. Jokainen sai 1 500 €."] };
   }
   function upgradeGame(s) {
+    if(s?.phase==="trade")s.phase=s.offer.resume;
+    if(s?.auction && !s.auction.deadline)s.auction.deadline=Date.now()+5000;
     if(s && s.edition!=="naantali"){
       s.edition="naantali";s.doubles=0;s.extraTurn=false;s.lastRoll=null;
       s.notice="Peli jatkuu Naantalissa. Omistukset ja kassat säilyivät.";
@@ -57,6 +59,7 @@
     const p=s.players[who];const paid=Math.min(amount,p.cash); p.cash-=paid;
     if(to>=0)s.players[to].cash+=paid;
     if(paid===amount)return;
+    if(s.offer && [s.offer.buyer,s.offer.seller].includes(who))s.offer=null;
     p.out=true; holdings(s,who).forEach(i=>{s.deeds[i]={owner:to,houses:to<0?0:s.deeds[i].houses};});
     log(s,p.name+" ajautui konkurssiin.");
     const alive=s.players.map((_,i)=>i).filter(i=>!s.players[i].out);
@@ -90,7 +93,7 @@
       const alive=s.players.map((_,i)=>i).filter(i=>!s.players[i].out);
       const best=Math.max(...alive.map(i=>worth(s,i)));finish(s,alive.filter(i=>worth(s,i)===best));return;
     }
-    s.turn=n;s.phase="roll";s.built=false;s.traded=false;s.notice="";s.dice=null;
+    s.turn=n;s.phase="roll";s.built=false;s.notice="";s.dice=null;
   }
   function eligibleBuild(s,i) {
     const t=board[i],d=s.deeds[i];return !!t && t.type==="plot" && d.owner===s.turn && d.houses<maxLevel && !s.built &&
@@ -103,46 +106,75 @@
   }
   function advanceAuction(s,after){
     const a=s.auction;
-    const min=minimumBid(s);
-    a.bidders=a.bidders.filter(id=>!s.players[id].out && (id===a.leader||s.players[id].cash>=min));
-    for(let offset=1;offset<=s.players.length;offset++){
-      const id=(after+offset)%s.players.length;
-      if(id!==a.leader && a.bidders.includes(id)){a.active=id;return;}
-    }
+    const order=s.players.map((_,i)=>(after+i+1)%s.players.length);
+    const challengers=order.filter(i=>i!==a.leader && a.bidders.includes(i));
+    if(!challengers.length)return closeAuction(s);
+    // Suggested local seat / next bot only. Human bids are simultaneous.
+    a.active=challengers.find(i=>s.players[i].bot)??challengers[0];
+  }
+  function expireAuction(s,now=Date.now()){
+    if(!s?.auction || now<s.auction.deadline)return false;
+    closeAuction(s);
+    return true;
+  }
+  function closeAuction(s){
+    const a=s.auction;
     if(a.leader===null)log(s,"Ei tarjouksia. "+board[a.tile].name+" jäi pankille.");
     else{
       s.players[a.leader].cash-=a.price;s.deeds[a.tile].owner=a.leader;
       log(s,"Huutokaupan voitti "+s.players[a.leader].name+" ("+board[a.tile].name+", "+a.price+" €).");
     }
     s.phase="end";s.auction=null;
+    if(s.players[s.turn].out)next(s);
   }
-  function openAuction(s){
+  function openAuction(s,now){
     const ids=s.players.map((_,i)=>i).filter(i=>!s.players[i].out);
-    s.auction={tile:s.players[s.turn].pos,price:0,leader:null,bidders:ids,active:s.turn};
+    s.auction={tile:s.players[s.turn].pos,price:0,leader:null,bidders:ids,active:s.turn,deadline:now+5000};
     s.phase="auction";log(s,"Huutokauppa alkoi: "+board[s.auction.tile].name+".");
     advanceAuction(s,s.turn);
   }
-  function apply(s, who, action, rand=Math.random) {
+  function spendable(s,who){
+    return s.players[who].cash-(s.auction?.leader===who?s.auction.price:0);
+  }
+  function validOffer(s,o){
+    return tradeable(s,o.tile,o.seller) && (o.giveTile===null || tradeable(s,o.giveTile,o.buyer)) &&
+      spendable(s,o.buyer)>=o.price && !s.players[o.buyer].out && !s.players[o.seller].out;
+  }
+  function apply(s, who, action, rand=Math.random, now=Date.now()) {
     const invalid=()=>{throw Error("Siirto ei ole mahdollinen.");};
     if(!action || !Number.isInteger(who) || !s.players[who] || s.players[who].out || s.phase==="over")invalid();
+    if(s.auction && now>=s.auction.deadline)invalid();
+    if(action.type==="bankrupt"){resign(s,who,now);return s;}
+    if(action.type==="offer"){
+      const {tile,price,giveTile=null}=action,seller=s.deeds[tile]?.owner;
+      const offer={seller,buyer:who,tile,giveTile,price};
+      if(s.offer || !(seller>=0) || seller===who || !Number.isSafeInteger(price) || price<0 ||
+         (giveTile===null && price===0) || !validOffer(s,offer))invalid();
+      s.offer=offer;
+      log(s,s.players[who].name+" tarjoaa "+price+" € kohteesta "+board[tile].name+".");
+      return s;
+    }
+    if(["accept","reject","cancel"].includes(action.type)){
+      const o=s.offer;
+      if(!o || who!==(action.type==="cancel"?o.buyer:o.seller))invalid();
+      if(action.type==="accept"){
+        if(!validOffer(s,o))invalid();
+        s.players[o.buyer].cash-=o.price;s.players[o.seller].cash+=o.price;s.deeds[o.tile].owner=o.buyer;
+        if(o.giveTile!=null)s.deeds[o.giveTile].owner=o.seller;
+        log(s,board[o.tile].name+" vaihtoi omistajaa ("+(o.giveTile!=null?board[o.giveTile].name+" + ":"")+o.price+" €).");
+      }else log(s,s.players[who].name+(action.type==="cancel"?" perui tarjouksen.":" hylkäsi tarjouksen."));
+      s.offer=null;return s;
+    }
     if(s.phase==="auction"){
       const a=s.auction;
-      if(who!==a.active)invalid();
+      if(!a.bidders.includes(who) || a.leader===who)invalid();
       if(action.type==="bid"){
         if(!Number.isSafeInteger(action.price)||action.price<minimumBid(s)||action.price>s.players[who].cash)invalid();
-        a.price=action.price;a.leader=who;log(s,s.players[who].name+" tarjoaa "+a.price+" € kohteesta "+board[a.tile].name+".");
+        a.price=action.price;a.leader=who;a.deadline=now+5000;
+        log(s,s.players[who].name+" tarjoaa "+a.price+" € kohteesta "+board[a.tile].name+".");
       }else if(action.type==="fold"){a.bidders=a.bidders.filter(id=>id!==who);}
       else invalid();
       advanceAuction(s,who);return s;
-    }
-    if(s.phase==="trade"){
-      const o=s.offer;
-      if(who!==o.seller || !["accept","reject"].includes(action.type))invalid();
-      if(action.type==="accept"){s.players[o.buyer].cash-=o.price;s.players[o.seller].cash+=o.price;s.deeds[o.tile].owner=o.buyer;
-        if(o.giveTile!=null)s.deeds[o.giveTile].owner=o.seller;
-        log(s,board[o.tile].name+" vaihtoi omistajaa ("+(o.giveTile!=null?board[o.giveTile].name+" + ":"")+o.price+" €).");}
-      else log(s,s.players[who].name+" hylkäsi tarjouksen.");
-      s.phase=o.resume;s.offer=null;return s;
     }
     if(who!==s.turn)invalid();
     const p=s.players[who], i=p.pos;
@@ -175,51 +207,49 @@
         p.cash-=board[i].price;s.deeds[i].owner=who;s.phase="end";log(s,p.name+" osti kohteen "+board[i].name+" ("+board[i].price+" €).");break;
       case "auction":
         if(s.phase!=="buy" || s.deeds[i].owner!==-1)invalid();
-        openAuction(s);break;
+        openAuction(s,now);break;
       case "pass":
         if(s.phase!=="buy")invalid();s.phase="end";log(s,p.name+" jätti kohteen "+board[i].name+" pankille.");break;
       case "end":if(s.phase!=="end")invalid();next(s);break;
       case "build":
         if(!["roll","end"].includes(s.phase)||!Number.isInteger(action.tile)||!eligibleBuild(s,action.tile))invalid();
         p.cash-=buildCost(action.tile);s.deeds[action.tile].houses++;s.built=true;log(s,p.name+(s.deeds[action.tile].houses===maxLevel?" avasi hotellin: ":" rakensi talon: ")+board[action.tile].name+".");break;
-      case "offer":{
-        const tile=action.tile,seller=s.deeds[tile]?.owner,price=action.price;
-        if(!["roll","end"].includes(s.phase)||s.traded||!(seller>=0)||seller===who||!tradeable(s,tile,seller)||!Number.isSafeInteger(price)||price<0||price>p.cash)invalid();
-        const giveTile=action.giveTile??null;
-        if((giveTile!==null && !tradeable(s,giveTile,who)) || (giveTile===null && price===0))invalid();
-        s.offer={seller,buyer:who,tile,giveTile,price,resume:s.phase};s.traded=true;s.phase="trade";log(s,p.name+" tarjoaa "+price+" € kohteesta "+board[tile].name+".");break;
-      }
       default:invalid();
     }
     if(p.out && s.phase!=="over")next(s);
     return s;
   }
-  function resign(s,who) {
+  function resign(s,who,now=Date.now()) {
     const p=s.players[who];
     if(!p || p.out || s.phase==="over")return;
-    if(s.offer && (s.offer.seller===who || s.offer.buyer===who)){s.phase=s.offer.resume;s.offer=null;}
+    if(s.offer && (s.offer.seller===who || s.offer.buyer===who))s.offer=null;
     p.out=true;p.cash=0;
     for(const i of holdings(s,who))s.deeds[i]={owner:-1,houses:0};
     log(s,p.name+" luovutti. Tontit palautettiin pankille.");
     const alive=s.players.map((_,i)=>i).filter(i=>!s.players[i].out);
     if(alive.length===1)finish(s,alive);
-    else if(s.turn===who){s.auction=null;next(s);}
     else if(s.auction){
       const a=s.auction;
-      if(a.leader===who){a.leader=null;a.price=0;}
-      if(a.active===who || !a.bidders.includes(a.active))advanceAuction(s,who);
-      else a.bidders=a.bidders.filter(id=>id!==who);
-    }
+      a.bidders=a.bidders.filter(id=>id!==who);
+      if(a.leader===who){a.leader=null;a.price=0;a.deadline=now+5000;}
+      advanceAuction(s,who);
+    }else if(s.turn===who)next(s);
   }
-  function actor(s){return s.phase==="trade"?s.offer.seller:s.phase==="auction"?s.auction.active:s.turn;}
+  function actor(s){return s.auction?.active??s.turn;}
+  function botActor(s){return s.offer && s.players[s.offer.seller].bot?s.offer.seller:actor(s);}
   function botAction(s){
-    const who=actor(s),p=s.players[who];
+    const who=botActor(s),p=s.players[who];
+    if(s.offer?.seller===who){
+      const o=s.offer;
+      const value=o.price+(o.giveTile!=null?board[o.giveTile].price:0);
+      const target=board[o.tile].price*(full(s,who,board[o.tile].group)?1.8:1.2);
+      return {type:validOffer(s,o) && value>=Math.ceil(target)?"accept":"reject"};
+    }
     if(s.phase==="auction"){
       const min=minimumBid(s),tile=board[s.auction.tile];
       const ceiling=Math.round(tile.price*(holdings(s,who).some(i=>board[i].group===tile.group)?1.35:1.04));
       return min<=Math.min(ceiling,p.cash-80)?{type:"bid",price:min}:{type:"fold"};
     }
-    if(s.phase==="trade")return {type:(s.offer.price+(s.offer.giveTile!=null?board[s.offer.giveTile].price:0))>=Math.ceil(board[s.offer.tile].price*(full(s,who,board[s.offer.tile].group)?1.8:1.2))?"accept":"reject"};
     if(s.phase==="roll" || s.phase==="end"){
       const tile=holdings(s,who).find(i=>eligibleBuild(s,i)&&p.cash>buildCost(i)+170);
       if(tile!==undefined)return {type:"build",tile};
@@ -227,5 +257,5 @@
     if(s.phase==="buy")return {type:p.cash>=board[p.pos].price+90?"buy":"auction"};
     return {type:s.phase==="roll"?"roll":"end"};
   }
-  return {board,groups,rounds,maxLevel,levelName,upgradeGame,cleanName,newGame,holdings,full,buildCost,rent,worth,eligibleBuild,tradeable,minimumBid,apply,resign,actor,botAction};
+  return {board,groups,rounds,maxLevel,levelName,upgradeGame,cleanName,newGame,holdings,full,buildCost,rent,worth,eligibleBuild,tradeable,minimumBid,expireAuction,apply,resign,actor,botActor,botAction};
 });

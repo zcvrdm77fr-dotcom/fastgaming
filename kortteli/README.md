@@ -46,10 +46,10 @@ Vie hiiri tontin päälle tarkistaaksesi vuokran tai napauta ruutua avataksesi o
 
 - Jokainen aloittaa 1 500 eurolla. Heitä kahta noppaa. Tuplilla heität uudelleen, mutta kolmannet peräkkäiset tuplat vievät putkaan. Saat 200 € kierroksesta ja voit ostaa vapaan tontin, jolle saavut.
 - Muiden omistamilla tonteilla maksat vuokraa. Koko väriryhmä kaksinkertaistaa perusvuokran. Valitse **Omistukset** ja tontti rakentaaksesi enintään yhden talon vuorossa ja kolme taloa tontille. Kolmen talon jälkeen voit avata hotellin. Hotellilla vuokra on kaksitoista kertaa perusvuokra.
-- Vapaan tontin voi laittaa **huutokauppaan**. Lähtötarjous on puolet ostohinnasta ylöspäin lähimpään kymmeneen euroon pyöristettynä. Korotus on vähintään 10 €. Jos kaikki vetäytyvät ennen ensimmäistä tarjousta, tontti jää pankille.
-- **Kauppa** antaa tarjota rahaa, omaa tonttia tai molempia toisen pelaajan rakentamattomasta kohteesta. Myyjä voi hyväksyä tai hylätä tarjouksen.
+- Vapaan tontin voi laittaa **huutokauppaan**. Lähtötarjous on puolet ostohinnasta ylöspäin lähimpään kymmeneen euroon pyöristettynä. Kuka tahansa mukana oleva voi korottaa vähintään 10 €. Yhteinen viiden sekunnin aika alkaa alusta jokaisesta tarjouksesta. Jos kaikki vetäytyvät ennen ensimmäistä tarjousta, tontti jää pankille.
+- **Kauppa** antaa tarjota rahaa, omaa tonttia tai molempia toisen pelaajan rakentamattomasta kohteesta. Voit tehdä tarjouksen myös muiden vuoroilla. Myyjä voi hyväksyä tai hylätä tarjouksen.
 - Sattumakortit, verot ja putka vaikuttavat kassaan ja vuoroihin. Näet yksittäisen ruudun tiedot valitsemalla sen laudalta.
-- Jos käteinen ei riitä pakolliseen maksuun, pelaaja menee konkurssiin. Viimeinen jäljelle jäänyt voittaa. Muuten peli päättyy valittuun kierrosmäärään, ja suurin käteisen, tonttien ja rakennusten yhteisarvo voittaa. Tasatulos jaetaan.
+- Voit valita **Konkurssi** milloin tahansa ja vahvistaa luopumisen. Jos käteinen ei riitä pakolliseen maksuun, pelaaja menee konkurssiin. Viimeinen jäljelle jäänyt voittaa. Muuten peli päättyy valittuun kierrosmäärään, ja suurin käteisen, tonttien ja rakennusten yhteisarvo voittaa. Tasatulos jaetaan.
 
 ## Kehitys
 

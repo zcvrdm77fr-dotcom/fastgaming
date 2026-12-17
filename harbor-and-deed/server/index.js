@@ -47,6 +47,18 @@ const rate = new Map();
 
 const staticTypes = {
   '/': 'text/html; charset=utf-8',
+  '/kortteli/shared/auction.js': 'text/javascript; charset=utf-8',
+  '/kortteli/shared/auction.css': 'text/css; charset=utf-8',
+  '/game.js': 'text/javascript; charset=utf-8',
+  '/solo.js': 'text/javascript; charset=utf-8',
+  '/cards.js': 'text/javascript; charset=utf-8',
+  '/art.js': 'text/javascript; charset=utf-8',
+  '/dice.js': 'text/javascript; charset=utf-8',
+  '/sound.js': 'text/javascript; charset=utf-8',
+  '/invite.js': 'text/javascript; charset=utf-8',
+  '/shared/icons.js': 'text/javascript; charset=utf-8',
+  '/shared/table.css': 'text/css; charset=utf-8',
+  '/shared/harbor.svg': 'image/svg+xml',
   '/app.js': 'text/javascript; charset=utf-8',
   '/board.js': 'text/javascript; charset=utf-8',
   '/options.js': 'text/javascript; charset=utf-8',
@@ -185,29 +197,37 @@ export async function handleHarborRequest(req, res) {
     const method = req.method;
     const ip = address(req);
     const browserOrigin = req.headers.origin;
-    const external = Boolean(pagesOrigin && browserOrigin === pagesOrigin);
+    const external = Boolean(pagesOrigin && (browserOrigin === pagesOrigin ||
+      (pagesOrigin === 'https://zcvrdm77fr-dotcom.github.io' && browserOrigin === 'https://nlimonopoly.space')));
     if (external) {
-      res.setHeader('Access-Control-Allow-Origin', pagesOrigin);
+      res.setHeader('Access-Control-Allow-Origin', browserOrigin);
       res.setHeader('Access-Control-Expose-Headers', 'Date');
       res.setHeader('Vary', 'Origin');
     }
     if ((method === 'GET' || method === 'HEAD') && path === '/healthz') {
       return send(res, 200, { ok: true, game: 'harbor-and-deed' });
     }
-    if ((method === 'GET' || method === 'HEAD') && Object.hasOwn(staticTypes, path)) {
+    const artwork = /^\/(?:(?:memes|kohteet)\/[a-z0-9-]+|naantali-2010|naantali-8k|satama)\.webp$/.test(path);
+    if ((method === 'GET' || method === 'HEAD') && (Object.hasOwn(staticTypes, path) || artwork)) {
       const file = path === '/' ? 'index.html' : path.slice(1);
-      const data = readFileSync(`${root}/public/${file}`);
+      let data;
+      try {
+        data = readFileSync(file.startsWith('kortteli/shared/') ? `${root}/../${file}` : `${root}/public/${file}`);
+      } catch (error) {
+        if (error.code === 'ENOENT') return send(res, 404, { error: 'Tiedostoa ei löytynyt.' });
+        throw error;
+      }
       res.writeHead(200, {
-        ...security, 'Content-Type': staticTypes[path], 'Content-Length': data.length,
+        ...security, 'Content-Type': artwork ? 'image/webp' : staticTypes[path], 'Content-Length': data.length,
         'Cache-Control': path === '/' ? 'no-cache' : 'public, max-age=300',
       });
       return res.end(method === 'HEAD' ? undefined : data);
     }
-    const route = path.match(/^\/api\/rooms\/([0-9a-f]{12})\/(join|stream|action|chat)$/i);
+    const route = path.match(/^\/api\/rooms\/([r0-9a-f][0-9a-f]{11})\/(join|stream|action|chat)$/i);
     const create = path === '/api/rooms';
     requireThat(create || route, 'Sivua ei löytynyt.', 404);
     allow(`ip:${ip}`, 360);
-    const expectedOrigin = origin ?? `${req.socket.encrypted ? 'https' : 'http'}://${req.headers.host}`;
+    const expectedOrigin = origin ?? `${req.socket.encrypted || process.env.RAILWAY_PUBLIC_DOMAIN ? 'https' : 'http'}://${req.headers.host}`;
     requireThat(external || (req.headers['sec-fetch-site'] !== 'cross-site' && (!browserOrigin || browserOrigin === expectedOrigin)),
       'Pyyntö ei tullut pelisivulta.', 403);
     if (method === 'OPTIONS' && external) {
@@ -239,8 +259,8 @@ export async function handleHarborRequest(req, res) {
       if (existing) return send(res, 200, sessionData(existing, existing.players.find(player => player.credential === credential)));
       requireThat(rooms.size < maxRooms, 'The service has reached its room limit. Try again later.', 503);
       let code;
-      do { code = randomBytes(6).toString('hex').toUpperCase(); } while (rooms.has(code));
-      const player = makePlayer(name, credential, 0);
+      do { code = 'R' + randomBytes(6).toString('hex').slice(1).toUpperCase(); } while (rooms.has(code));
+      const player = makePlayer(name, credential, 0, input.color ?? 0);
       const room = makeRoom(code, player, Date.now(), input.options, randomBytes(16).toString('hex'));
       commit(room);
       return send(res, 201, sessionData(room, player));
@@ -269,7 +289,7 @@ export async function handleHarborRequest(req, res) {
       room = structuredClone(room);
       const seat = Array.from({ length: settings.maxPlayers }, (_, index) => index)
         .find(index => !room.players.some(member => member.seat === index));
-      const player = makePlayer(name, credential, seat);
+      const player = makePlayer(name, credential, seat, input.color ?? seat);
       joinRoom(room, player);
       room.host ??= player.id;
       commit(room);

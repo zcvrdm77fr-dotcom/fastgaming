@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { board, boardFor, groupTiles, jailIndex, tilePosition } from '../public/board.js';
+import { board, boardFor, route, groupTiles, jailIndex, tilePosition } from '../public/board.js';
 import { applyAction, expireDecision, joinRoom, makePlayer, makeRoom, playBotDecision, rentFor } from '../public/game.js';
 
 import { decks } from '../public/cards.js';
@@ -22,24 +22,24 @@ test('board is square and all named properties follow the requested valuation or
   assert.deepEqual(propertyNames, [
     'Ruona', 'Karvetti', 'Naantalin lukio', 'Jusan talo', 'Nuhjala',
     'Hollit', 'Konditit', 'Ukko Pekka', 'Soininen', 'Pasin talo', 'Luonnonmaa',
-    'Ravintola Trap', 'Pizzeria 450', 'Nakepi', 'Kultaranta',
+    'Ravintola Trappi', 'Pizzeria 450', 'Nakepi', 'Kultaranta',
     'Kultarannan puutarha', 'Porhonkallio', 'Presidentin kesäasunto', 'Rompan talo',
   ]);
-  assert.equal(board.length, 36);
+  assert.equal(board.length, 40);
   assert.deepEqual([0, 9, 18, 27].map(index => board[index].type), ['start', 'jail', 'rest', 'goToJail']);
   assert.deepEqual(board.filter(tile => tile.type === 'transport').map(tile => tile.name),
-    ['Föli-bussi 6 & 7', 'Höyrylaiva s/s Ukkopekka', 'Moomin train', 'Luonnonmaan silta']);
+    ['Föli-bussi 6 & 7', 'Höyrylaiva s/s Ukkopekka', 'Muumijuna', 'Luonnonmaan silta']);
   assert.deepEqual(board.filter(tile => tile.type === 'utility').map(tile => tile.name),
     ['Naantalin Satama', 'Naantalin Energia']);
 });
 
 test('the board starts at the top left and every tile follows the perimeter clockwise', () => {
-  const positions = board.map(tile => tilePosition(tile.id));
-  assert.deepEqual([0, 9, 18, 27].map(index => positions[index]), [[1, 1], [1, 10], [10, 10], [10, 1]]);
-  assert.equal(new Set(positions.map(position => position.join(','))).size, 36);
+  const positions = route.map(tilePosition);
+  assert.deepEqual([0, 10, 20, 30].map(index => positions[index]), [[1, 1], [1, 11], [11, 11], [11, 1]]);
+  assert.equal(new Set(positions.map(position => position.join(','))).size, 40);
   for (const [index, [row, column]] of positions.entries()) {
-    assert.ok(row >= 1 && row <= 10 && column >= 1 && column <= 10);
-    assert.ok([row, column].some(coordinate => coordinate === 1 || coordinate === 10));
+    assert.ok(row >= 1 && row <= 11 && column >= 1 && column <= 11);
+    assert.ok([row, column].some(coordinate => coordinate === 1 || coordinate === 11));
     const [nextRow, nextColumn] = positions[(index + 1) % positions.length];
     assert.equal(Math.abs(nextRow - row) + Math.abs(nextColumn - column), 1);
   }
@@ -95,12 +95,12 @@ test('building, hotel conversion, even selling and mortgage redemption use the g
   assert.equal(ada.cash, 1247);
 });
 
-test('auction serializes bids, removes passed bidders, and charges the winner only', () => {
+test('auction accepts any challenger, removes passed bidders, and charges the winner only', () => {
   const { game, players: [ada, ben, carl], click } = setup('Ada', 'Ben', 'Carl');
   click(ada, 'roll', {}, [1, 2]);
   click(ada, 'auction');
   assert.equal(game.auction.bidder, ben.id);
-  assert.throws(() => click(carl, 'bid', { amount: 40 }), /not your bid/);
+  assert.equal(game.deadline, 7000);
   assert.throws(() => click(ben, 'bid', { amount: 2 }), /at least/);
   click(ben, 'bid', { amount: 10 });
   click(carl, 'passBid');
@@ -234,7 +234,7 @@ test('ownership cards name the current deed, skip ineligible cards and fund the 
   game.phase = 'roll';
   ada.position = 15;
   click(ada, 'roll', {}, [1, 2]);
-  assert.equal(board[ada.position].name, 'Muumimailma Stash');
+  assert.equal(board[ada.position].name, 'Muumimaailman potti');
   assert.equal(ada.cash, 1550);
   assert.equal(game.vacationPot, 0);
 });
@@ -251,7 +251,7 @@ test('host settings select the alternate map, starting cash, 8 seats and optiona
   for (let seat = 1; seat < 7; seat++) joinRoom(game, makePlayer(`Pelaaja ${seat}`, `hash-${seat}`, seat));
   applyAction(game, ada.id, { type: 'addBot' }, 2000);
   assert.equal(game.players.length, 8);
-  assert.throws(() => joinRoom(game, makePlayer('Ninth', 'n', 8)), /full/);
+  assert.throws(() => joinRoom(game, makePlayer('Ninth', 'n', 8)), /täynnä/);
   applyAction(game, ada.id, { type: 'start' }, 2000);
   assert.ok(game.players.every(player => player.cash === 2500));
   const bot = game.players.find(player => player.bot);
@@ -280,4 +280,81 @@ test('rent, auctions, mortgages and even building respect the room toggles', () 
   assert.equal(game.phase, 'end');
   assert.equal(game.auction, null);
   assert.equal(game.assets[5], undefined);
+});
+
+test('any challenger gets a fresh five seconds, passing never resets it and timeout awards once', () => {
+  const {game,players:[a,b,c],click}=setup('A','B','C');
+  click(a,'roll',{},[1,2]);
+  click(a,'auction');
+  applyAction(game,c.id,{type:'bid',amount:40},6999);
+  assert.equal(game.deadline,11999);
+  assert.throws(()=>applyAction(game,c.id,{type:'bid',amount:50},7000));
+  assert.throws(()=>applyAction(game,b.id,{type:'bid',amount:41},7100));
+  applyAction(game,b.id,{type:'passBid'},8100);
+  assert.equal(game.deadline,11999);
+  assert.throws(()=>applyAction(game,b.id,{type:'bid',amount:60},8400));
+  applyAction(game,a.id,{type:'bid',amount:70},11998);
+  assert.equal(game.deadline,16998);
+  assert.equal(expireDecision(game,16997),false);
+  assert.throws(()=>applyAction(game,c.id,{type:'bid',amount:80},16998));
+  assert.equal(expireDecision(game,16998),true);
+  assert.equal(game.assets[3].owner,a.id);
+  assert.equal(game.phase,'end');
+  assert.equal(expireDecision(game,16999),false);
+  assert.deepEqual([a.cash,b.cash,c.cash],[1430,1500,1500]);
+});
+
+test('two other players trade without taking over the dice or spending the leading bid', () => {
+  const {game,players:[a,b,c],click}=setup('A','B','C');
+  game.assets[1]=deed(c);
+  const offer={target:c.id,giveCash:200,giveDeeds:[],takeCash:0,takeDeeds:[1]};
+  click(b,'proposeTrade',offer);
+  click(c,'acceptTrade',{offerId:game.offer.id});
+  assert.equal(game.assets[1].owner,b.id);
+  assert.equal(game.turn,a.id);
+  assert.throws(()=>click(b,'roll'));
+  click(a,'roll',{},[1,2]);
+  click(a,'auction');
+  click(b,'proposeTrade',{...offer,takeDeeds:[]});
+  click(b,'bid',{amount:1250});
+  assert.throws(()=>click(c,'acceptTrade',{offerId:game.offer.id}));
+  assert.equal(b.cash,1300);
+  click(c,'bankrupt');
+  assert.equal(game.offer,null);
+  assert.equal(game.turn,a.id);
+  assert.equal(game.auction.leader,b.id);
+  assert.equal(game.deadline,7000);
+  click(a,'bankrupt');
+  assert.equal(game.winner,b.id);
+  assert.equal(game.auction,null);
+});
+
+test('bankruptcy during another player’s debt cannot pay the wrong creditor or skip the turn', () => {
+  const {game,players:[a,b,c],click}=setup('A','B','C');
+  a.cash=0;
+  game.assets[3]=deed(b);
+  game.assets[1]=deed(c);
+  click(a,'roll',{},[1,2]);
+  click(c,'bankrupt');
+  assert.equal(b.cash,1500);
+  assert.equal(game.assets[1],undefined);
+  assert.equal(game.turn,a.id);
+  assert.equal(game.debt.creditor,b.id);
+  assert.throws(()=>click(c,'bankrupt'));
+});
+
+test('a bankrupt leader reopens bidding and the auction survives the roller leaving', () => {
+  const {game,players:[a,b,c,d],click}=setup('A','B','C','D');
+  click(a,'roll',{},[1,2]);click(a,'auction');
+  click(b,'bid',{amount:150});
+  applyAction(game,b.id,{type:'bankrupt'},4000);
+  assert.equal(game.auction.leader,null);
+  assert.equal(game.deadline,9000);
+  applyAction(game,c.id,{type:'bid',amount:80},4200);
+  applyAction(game,a.id,{type:'bankrupt'},4500);
+  assert.deepEqual(game.auction.bidders,[c.id,d.id]);
+  expireDecision(game,9200);
+  assert.equal(game.assets[3].owner,c.id);
+  assert.equal(game.turn,c.id);
+  assert.equal(game.phase,'roll');
 });

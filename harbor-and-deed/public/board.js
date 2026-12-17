@@ -107,7 +107,7 @@ export const availableColor = (players, desired) => {
   return free(desired) ? desired : tokens.findIndex((_, index) => free(index));
 };
 
-export const settings = { startingCash: 1500, salary: 200, bail: 50, maxPlayers: 8, turnSeconds: 150, bidSeconds: 30 };
+export const settings = { startingCash: 1500, salary: 200, bail: 50, maxPlayers: 8, turnSeconds: 150, bidSeconds: 5 };
 export const jailIndex = board.findIndex(tile => tile.type === 'jail');
 export const groupTiles = Object.fromEntries(Object.keys(groups).map(group =>
   [group, board.filter(tile => tile.group === group)]));
