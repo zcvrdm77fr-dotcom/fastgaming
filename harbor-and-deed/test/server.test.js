@@ -81,7 +81,7 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     const home = await fetch(app.origin + '/');
     assert.equal(home.status, 200);
     assert.match(await home.text(), /Harbor &amp; Deed/);
-    const assets = ['/app.js', '/kortteli/shared/icons.js', '/kortteli/shared/harbor.svg', '/kortteli/shared/table.css', '/board.js', '/options.js', '/style.css', '/favicon.ico', '/memes/upi.webp', '/memes/lokki.webp'];
+    const assets = ['/app.js', '/kortteli/shared/auction.js', '/kortteli/shared/auction.css', '/kortteli/shared/icons.js', '/kortteli/shared/harbor.svg', '/kortteli/shared/table.css', '/board.js', '/options.js', '/style.css', '/favicon.ico', '/memes/upi.webp', '/memes/lokki.webp'];
     await Promise.all(assets.map(async asset => {
       const result = await fetch(app.origin + asset, { method: 'HEAD' });
       assert.equal(result.status, 200, asset);
@@ -152,6 +152,24 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     assert.equal(persisted.revision, rolled.revision);
     assert.equal(persisted.chat[0].message, 'Tervetuloa Naantaliin!');
     assert.deepEqual(persisted.players, rolled.players);
+
+    const proposed = await post(app.origin, room + '/action', {
+      revision: persisted.revision, type: 'proposeTrade', target: host.playerId,
+      giveCash: 20, giveDeeds: [], takeCash: 0, takeDeeds: [],
+    }, guestToken);
+    assert.equal(proposed.status, 200);
+    assert.equal(proposed.state.offer.from, guest.playerId);
+    const accepted = await post(app.origin, room + '/action', {
+      revision: proposed.state.revision, type: 'acceptTrade', offerId: proposed.state.offer.id,
+    }, hostToken);
+    assert.equal(accepted.status, 200);
+    const out = await post(app.origin, room + '/action', {
+      revision: accepted.state.revision, type: 'bankrupt', target: host.playerId,
+    }, guestToken);
+    assert.equal(out.status, 200);
+    assert.equal(out.state.turn, host.playerId);
+    assert.equal(out.state.players[0].bankrupt, false);
+    assert.equal(out.state.players[1].bankrupt, true);
   } finally {
     for (const stream of streams) stream.close();
     await app.stop();
@@ -175,6 +193,11 @@ test('the shared Railway entry point serves Kortteli and allows only the configu
         const response = await fetch(new URL(directory + file, page));
         assert.equal(response.status, 200);
         assert.ok(response.headers.get('content-type').includes(type));
+      }
+    }
+    for (const prefix of ['/shared/', '/kortteli/shared/']) {
+      for (const file of ['auction.js', 'auction.css']) {
+        assert.equal((await fetch(app.origin + prefix + file)).status, 200);
       }
     }
     const health = await fetch(base + '/healthz', { headers: { Origin: pages } });

@@ -95,12 +95,12 @@ test('building, hotel conversion, even selling and mortgage redemption use the g
   assert.equal(ada.cash, 1247);
 });
 
-test('auction serializes bids, removes passed bidders, and charges the winner only', () => {
+test('auction accepts any challenger, removes passed bidders, and charges the winner only', () => {
   const { game, players: [ada, ben, carl], click } = setup('Ada', 'Ben', 'Carl');
   click(ada, 'roll', {}, [1, 2]);
   click(ada, 'auction');
   assert.equal(game.auction.bidder, ben.id);
-  assert.throws(() => click(carl, 'bid', { amount: 40 }), /not your bid/);
+  assert.equal(game.deadline, 7000);
   assert.throws(() => click(ben, 'bid', { amount: 2 }), /at least/);
   click(ben, 'bid', { amount: 10 });
   click(carl, 'passBid');
@@ -280,4 +280,81 @@ test('rent, auctions, mortgages and even building respect the room toggles', () 
   assert.equal(game.phase, 'end');
   assert.equal(game.auction, null);
   assert.equal(game.assets[5], undefined);
+});
+
+test('any challenger gets a fresh five seconds, passing never resets it and timeout awards once', () => {
+  const {game,players:[a,b,c],click}=setup('A','B','C');
+  click(a,'roll',{},[1,2]);
+  click(a,'auction');
+  applyAction(game,c.id,{type:'bid',amount:40},6999);
+  assert.equal(game.deadline,11999);
+  assert.throws(()=>applyAction(game,c.id,{type:'bid',amount:50},7000));
+  assert.throws(()=>applyAction(game,b.id,{type:'bid',amount:41},7100));
+  applyAction(game,b.id,{type:'passBid'},8100);
+  assert.equal(game.deadline,11999);
+  assert.throws(()=>applyAction(game,b.id,{type:'bid',amount:60},8400));
+  applyAction(game,a.id,{type:'bid',amount:70},11998);
+  assert.equal(game.deadline,16998);
+  assert.equal(expireDecision(game,16997),false);
+  assert.throws(()=>applyAction(game,c.id,{type:'bid',amount:80},16998));
+  assert.equal(expireDecision(game,16998),true);
+  assert.equal(game.assets[3].owner,a.id);
+  assert.equal(game.phase,'end');
+  assert.equal(expireDecision(game,16999),false);
+  assert.deepEqual([a.cash,b.cash,c.cash],[1430,1500,1500]);
+});
+
+test('two other players trade without taking over the dice or spending the leading bid', () => {
+  const {game,players:[a,b,c],click}=setup('A','B','C');
+  game.assets[1]=deed(c);
+  const offer={target:c.id,giveCash:200,giveDeeds:[],takeCash:0,takeDeeds:[1]};
+  click(b,'proposeTrade',offer);
+  click(c,'acceptTrade',{offerId:game.offer.id});
+  assert.equal(game.assets[1].owner,b.id);
+  assert.equal(game.turn,a.id);
+  assert.throws(()=>click(b,'roll'));
+  click(a,'roll',{},[1,2]);
+  click(a,'auction');
+  click(b,'proposeTrade',{...offer,takeDeeds:[]});
+  click(b,'bid',{amount:1250});
+  assert.throws(()=>click(c,'acceptTrade',{offerId:game.offer.id}));
+  assert.equal(b.cash,1300);
+  click(c,'bankrupt');
+  assert.equal(game.offer,null);
+  assert.equal(game.turn,a.id);
+  assert.equal(game.auction.leader,b.id);
+  assert.equal(game.deadline,7000);
+  click(a,'bankrupt');
+  assert.equal(game.winner,b.id);
+  assert.equal(game.auction,null);
+});
+
+test('bankruptcy during another player’s debt cannot pay the wrong creditor or skip the turn', () => {
+  const {game,players:[a,b,c],click}=setup('A','B','C');
+  a.cash=0;
+  game.assets[3]=deed(b);
+  game.assets[1]=deed(c);
+  click(a,'roll',{},[1,2]);
+  click(c,'bankrupt');
+  assert.equal(b.cash,1500);
+  assert.equal(game.assets[1],undefined);
+  assert.equal(game.turn,a.id);
+  assert.equal(game.debt.creditor,b.id);
+  assert.throws(()=>click(c,'bankrupt'));
+});
+
+test('a bankrupt leader reopens bidding and the auction survives the roller leaving', () => {
+  const {game,players:[a,b,c,d],click}=setup('A','B','C','D');
+  click(a,'roll',{},[1,2]);click(a,'auction');
+  click(b,'bid',{amount:150});
+  applyAction(game,b.id,{type:'bankrupt'},4000);
+  assert.equal(game.auction.leader,null);
+  assert.equal(game.deadline,9000);
+  applyAction(game,c.id,{type:'bid',amount:80},4200);
+  applyAction(game,a.id,{type:'bankrupt'},4500);
+  assert.deepEqual(game.auction.bidders,[c.id,d.id]);
+  expireDecision(game,9200);
+  assert.equal(game.assets[3].owner,c.id);
+  assert.equal(game.turn,c.id);
+  assert.equal(game.phase,'roll');
 });

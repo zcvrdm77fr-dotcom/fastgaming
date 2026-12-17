@@ -6,9 +6,8 @@ import { settings } from '../../../public/board.js?v=1.4.0';
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL'), {
   prepare: false, max: 1, idle_timeout: 15, connect_timeout: 6,
 });
-const origin = 'https://zcvrdm77fr-dotcom.github.io';
+const origins = new Set(['https://zcvrdm77fr-dotcom.github.io', 'https://nlimonopoly.space']);
 const headers = {
-  'Access-Control-Allow-Origin': origin,
   'Access-Control-Allow-Headers': 'Content-Type, X-Harbor-Seat',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Expose-Headers': 'Date',
@@ -81,7 +80,8 @@ async function inRoom(db, code, op, input, credential, since) {
   }
   requireThat(player, 'Pelipaikka ei ole enää käytettävissä.', 401);
   if (op === 'state' || op === 'action') {
-    if (expireDecision(room, now) || (op === 'state' && playBotDecision(room, now))) {
+    if (expireDecision(room, now) || (op === 'state' && now - (room.botAt ?? 0) >= 650 && playBotDecision(room, now))) {
+      room.botAt = now;
       room.revision++;
       room.sequence++;
       changed = true;
@@ -120,9 +120,9 @@ async function inRoom(db, code, op, input, credential, since) {
   return send({ state: op === 'state' && since === String(room.sequence) ? null : publicState(room), online });
 }
 
-Deno.serve(async req => {
+async function handle(req) {
   try {
-    requireThat(!req.headers.has('origin') || req.headers.get('origin') === origin, 'Tuntematon pelisivu.', 403);
+    requireThat(!req.headers.has('origin') || origins.has(req.headers.get('origin')), 'Tuntematon pelisivu.', 403);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     const url = new URL(req.url);
     const path = url.pathname.replace(/^.*\/harbor-rooms(?=\/|$)/, '');
@@ -158,4 +158,11 @@ Deno.serve(async req => {
     console.error('Harbor database request failed', error.name, error.code);
     return send({ error: 'Huonepalvelu ei vastannut. Yritä uudelleen.' }, 503);
   }
+}
+
+Deno.serve(async req => {
+  const response = await handle(req);
+  const origin = req.headers.get('origin');
+  if (origins.has(origin)) response.headers.set('Access-Control-Allow-Origin', origin);
+  return response;
 });

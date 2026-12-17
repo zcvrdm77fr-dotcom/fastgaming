@@ -2,7 +2,7 @@ import { requireThat } from './game.js?v=1.4.0';
 
 export function publicState(room) {
   const { decks, ...visible } = room;
-  return { ...visible, players: room.players.map(({ credential, ...player }) => player) };
+  return { ...visible, serverNow: room.auction ? Date.now() : undefined, players: room.players.map(({ credential, ...player }) => player) };
 }
 
 function cleanText(value, maxLength, label) {
