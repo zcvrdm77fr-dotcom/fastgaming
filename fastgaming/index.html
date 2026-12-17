@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastGaming – pelaa Naantalin lautapelejä kavereiden kanssa</title>
+  <meta name="description" content="Valitse Naantali-aiheinen lautapeli ja aloita suoraan selaimessa. Katso, miten kutsut kaverit Harbor &amp; Deediin tai pelaat Korttelia samalla laitteella.">
+  <link rel="canonical" href="https://nlimonopoly.space/fastgaming/">
+  <link rel="icon" href="/kortteli/icon.svg">
+  <style>
+    :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #101c2a; color: #c4d2dc; }
+    body { margin: 0; background: radial-gradient(ellipse at 50% 0, #29495e, #101c2a 45rem); }
+    main { max-width: 56rem; margin: auto; padding: 2rem 1.25rem 3rem; }
+    a { color: #9ce0d4; text-underline-offset: .2em; }
+    a:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+    header { display: flex; align-items: center; gap: 1.5rem; margin: 2rem 0; }
+    header img { width: 38%; height: auto; border-radius: .75rem; }
+    h1, h2 { font-family: Georgia, serif; line-height: 1.1; color: #f7f3e7; margin: 0; }
+    h1 { font-size: clamp(2.2rem, 5vw, 3.6rem); }
+    h2 { font-size: 1.85rem; }
+    p { margin: .85rem 0 0; }
+    .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+    section { padding: 1.35rem; background: #192a3a; border: 1px solid #527386; border-radius: .75rem; }
+    .mode { margin: 0 0 .6rem; color: #9ce0d4; font-weight: 700; font-size: .9rem; }
+    .play { display: inline-block; margin: 1.25rem 0 .5rem; padding: .65rem 1rem; border-radius: .4rem; background: #f5ca79; color: #111f2e; font-weight: 750; text-decoration: none; }
+    .play:hover { background: #ffdda0; }
+    ol { padding-left: 1.4rem; margin-bottom: 0; }
+    li { margin-top: .65rem; }
+    li::marker { color: #f5ca79; font-weight: bold; }
+    strong { color: #f7f3e7; }
+    footer { margin-top: 2rem; }
+    @media (max-width: 44rem) { header img { display: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="/">← FastGamingin pelivalikko</a>
+    <header>
+      <div>
+        <h1>Naantalin lautapelit kavereiden kanssa</h1>
+        <p>Onko jokaisella oma puhelin vai pelaatteko yhden näytön ääressä? Kummassakin pelissä voitte ostaa tontteja, käydä kauppaa ja kerätä vuokraa suoraan selaimessa.</p>
+      </div>
+      <img src="/harbor-and-deed/public/shared/harbor.svg" alt="" width="800" height="440">
+    </header>
+    <div class="games">
+      <section>
+        <p class="mode">Omilla laitteilla · 2–8 pelaajaa</p>
+        <h2>Harbor &amp; Deed</h2>
+        <a class="play" href="/h/">Pelaa Harbor &amp; Deediä →</a>
+        <ol>
+          <li>Anna nimimerkki ja valitse <strong>Luo huone</strong>. Avaa <strong>Huoneasetukset</strong> ja valitse Perinteinen tai Saaristokierros.</li>
+          <li>Huoneeseen mahtuu aluksi kuusi pelaajaa. Jos teitä on enemmän, muuta kohtaa <strong>Suurin pelaajamäärä</strong>.</li>
+          <li>Paina <strong>Kopioi kutsulinkki</strong> ja lähetä koko linkki kavereille. He voivat myös skannata aulan QR-koodin.</li>
+          <li>Kun kaikki ovat liittyneet, paina <strong>Aloita peli</strong>.</li>
+        </ol>
+      </section>
+      <section>
+        <p class="mode">Samalla laitteella · 2–4 pelaajaa</p>
+        <h2>Kortteli</h2>
+        <a class="play" href="/k/">Pelaa Korttelia →</a>
+        <ol>
+          <li>Avaa <strong>Pelivalikko</strong> ja valitse <strong>Uusi paikallispeli</strong>. Uusi peli korvaa laitteelle tallennetun paikallispelin.</li>
+          <li>Valitse pelaajien määrä ja pelin pituudeksi 12, 20 tai 30 kierrosta.</li>
+          <li>Kirjoita nimet ja vaihda jokaisen kaverin ohjaukseksi <strong>Ihminen</strong>. Vapaat paikat voit jättää boteille.</li>
+          <li>Valitse <strong>Aloita uusi peli</strong> ja kierrättäkää laitetta vuorotellen.</li>
+        </ol>
+      </section>
+    </div>
+    <footer>
+      <h2>Pelaatko yksin?</h2>
+      <p>Valitse <a href="/h/">Harbor &amp; Deedissä</a> 1–5 bottia ja paina <strong>Pelaa botteja vastaan</strong>. Jos haluat lyhyen harjoituspelin, kokeile <a href="/k/">Korttelissa</a> 12 kierrosta yhtä bottia vastaan.</p>
+      <p><a href="/tietosuoja.html">Tietosuoja ja evästeet</a></p>
+    </footer>
+  </main>
+</body>
+</html>
