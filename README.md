@@ -4,9 +4,9 @@ Ostatko Hollit heti vai säästätkö Viluluotoon? FastGamingissa on kaksi suome
 
 **[Avaa pelivalikko ↗](https://nlimonopoly.space/)**
 
-| [Pelaa Harbor & Deediä](https://nlimonopoly.space/harbor-and-deed/public/) | [Pelaa Korttelia](https://nlimonopoly.space/kortteli/) |
+| [Pelaa Harbor & Deediä](https://nlimonopoly.space/h/) | [Pelaa Korttelia](https://nlimonopoly.space/k/) |
 | :--- | :--- |
-| [![Harbor & Deedin pelilauta ja pelaajalista](harbor-and-deed/pelipoyta.webp)](https://nlimonopoly.space/harbor-and-deed/public/) | [![Korttelin saaristolauta ja neljä pelaajaa](kortteli/pelipoyta.webp)](https://nlimonopoly.space/kortteli/) |
+| [![Harbor & Deedin pelilauta ja pelaajalista](harbor-and-deed/pelipoyta.webp)](https://nlimonopoly.space/h/) | [![Korttelin saaristolauta ja neljä pelaajaa](kortteli/pelipoyta.webp)](https://nlimonopoly.space/k/) |
 | **Omilla laitteilla.** Luo verkkohuone 2–8 pelaajalle tai pelaa yksin 1–5 bottia vastaan. | **Samalla laitteella.** Jaa pelilauta 2–4 pelaajan kesken. Voit täyttää vapaat paikat boteilla. |
 | Valitkaa Perinteinen tai Saaristokierros ja sopikaa omat säännöt. | Valitse 12, 20 tai 30 kierrosta. Lopussa ratkaisee koko omaisuuden arvo. |
 
@@ -50,7 +50,7 @@ Yhdistä laitteet samaan verkkoon ja avaa peli palvelinkoneen lähiverkko-osoitt
 
 ### Lähdekoodi ja testit
 
-Pelaajaohjeet kuvaavat [julkaistua sivustoa](https://nlimonopoly.space/). Sen tiedostot ovat [`gh-pages`-haarassa](https://github.com/zcvrdm77fr-dotcom/fastgaming/tree/gh-pages). Kloonaus valitsee oletuksena [`main`-haaran](https://github.com/zcvrdm77fr-dotcom/fastgaming/tree/main), josta yllä olevat kuvat ovat. Harbor & Deedin erillistä bottipeliä pääset pelaamaan [suoraan selaimessa](https://nlimonopoly.space/harbor-and-deed/public/).
+Pelaajaohjeet kuvaavat [julkaistua sivustoa](https://nlimonopoly.space/). Sen tiedostot ovat [`gh-pages`-haarassa](https://github.com/zcvrdm77fr-dotcom/fastgaming/tree/gh-pages). Kloonaus valitsee oletuksena [`main`-haaran](https://github.com/zcvrdm77fr-dotcom/fastgaming/tree/main), josta yllä olevat kuvat ovat. Harbor & Deedin erillistä bottipeliä pääset pelaamaan [suoraan selaimessa](https://nlimonopoly.space/h/).
 
 Valitse testi ja aja sen komento repon juuresta.
 
