@@ -1,6 +1,6 @@
 import { makeSounds, gameSounds, cardSound } from './sound.js?v=1.16.0';
 import { startDice } from './dice.js?v=1.7.0';
-import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
+import { inviteQR, readInvite, setInvite } from './invite.js?v=1.16.1';
 import { cardPhoto } from './art.js?v=1.16.0';
 import { decksFor, kauppis, kauppisResults } from './cards.js?v=1.16.0';
 import { applyAction, expireDecision, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.16.0';
@@ -357,7 +357,7 @@ function roomForm(joining) {
   roomCode.input.required = true;
   roomCode.input.maxLength = 300;
   roomCode.input.spellcheck = false;
-  roomCode.input.autocapitalize = 'characters';
+  roomCode.input.autocapitalize = 'none';
 
   const label = joining ? 'Liity huoneeseen' : pages ? 'Luo huone · Railway' : 'Luo huone';
   const { form, submit } = formWithSubmit(label, async () => {
@@ -415,7 +415,6 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.15.0');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -2293,7 +2292,15 @@ function showDeck(type) {
   content.append(node('p','', 'Korttien tapahtumat ovat keksittyjä. Kuvituksessa on käytetty tekoälyä.'),list);
 }
 
-if (params.has('room') || params.has('invite')) updateUrl();
+// Keep asset URLs anchored when opening an old GitHub Pages bookmark.
+if (pages && /\/harbor-and-deed\/public\/(index\.html)?$/.test(location.pathname)) {
+  const base = document.createElement('base');
+  base.href = new URL('.', location.href).href;
+  document.head.prepend(base);
+  const short = new URL('../../h/', base.href);
+  history.replaceState(null, '', short.pathname + location.search + location.hash);
+}
+if (code || params.has('v') || params.has('room') || params.has('invite')) updateUrl();
 const returning = recentRoom();
 if (code) session = load(seatKey(code)) ?? (returning ? {token: returning.token, playerId: returning.playerId} : null);
 const restored = !code && params.has('local') && localSave(params.get('local') === 'bots' ? soloKey : sharedKey);

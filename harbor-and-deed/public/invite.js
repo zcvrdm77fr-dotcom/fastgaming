@@ -88,20 +88,32 @@ export function inviteQR(url) {
   return canvas;
 }
 
-// New invites keep the room and key in the URL fragment. Accept previously
-// shared query links as well, but never mix a new room with a legacy secret.
+// Pack the 11 hex digits after R and the entire 128-bit key into 22 bytes.
+// Keep the key after # so it never travels in a request for the game page.
+function pack(code, key) {
+  const hex = '0' + code.slice(1) + key;
+  const bytes = hex.match(/../g).map(pair => parseInt(pair, 16));
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
 export function readInvite(url) {
-  const fragment = new URLSearchParams(url.hash.slice(1));
+  const value = url.hash.slice(1);
+  if (/^[RA-F0-9][A-F0-9]{11}$/i.test(value)) return { code: value.toUpperCase(), invite: '' };
+  if (/^[A-Za-z0-9_-]{29}[AQgw]$/.test(value)) {
+    const bytes = atob(value.replaceAll('-', '+').replaceAll('_', '/') + '==');
+    const hex = Array.from(bytes, ch => ch.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    if (hex[0] === '0') return { code: 'R' + hex.slice(1,12).toUpperCase(), invite: hex.slice(12) };
+  }
+  // Old links may contain a query or a named fragment. Never mix their keys.
+  const fragment = new URLSearchParams(value);
   const parts = fragment.has('room') ? fragment : url.searchParams;
   return { code: (parts.get('room') ?? '').toUpperCase(), invite: parts.get('invite') ?? '' };
 }
 
 export function setInvite(url, code, invite) {
-  url.searchParams.delete('room');
-  url.searchParams.delete('invite');
-  const hash = new URLSearchParams();
-  if (code) hash.set('room', code);
-  if (code && invite) hash.set('invite', invite);
-  url.hash = hash.toString();
+  for (const key of ['v','room','invite']) url.searchParams.delete(key);
+  if (!code || !invite) url.hash = code || '';
+  else if (/^R[0-9A-F]{11}$/.test(code) && /^[a-f0-9]{32}$/.test(invite)) url.hash = pack(code, invite);
+  else url.hash = new URLSearchParams({ room: code, invite }).toString();
   return url;
 }

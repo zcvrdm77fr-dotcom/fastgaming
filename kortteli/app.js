@@ -53,9 +53,33 @@ const serverKey=apiOrigin||"offline";
 function randomTicket(){return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replaceAll("+","-").replaceAll("/","_");}
 function randomRoomCode(){const letters="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>letters[n%32]).join("");}
 const roundSelect=(name,selected)=>'<label class="field">Pelin pituus<select name="'+name+'">'+[12,20,30].map(n=>'<option value="'+n+'" '+(n===selected?"selected":"")+'>'+n+' kierrosta · '+({12:"Pikapeli",20:"Tavallinen",30:"Pitkä peli"}[n])+'</option>').join("")+'</select></label>';
-function inviteUrl(code){const url=new URL(location.href);url.search="";url.hash="";url.searchParams.set("huone",code);return url.href;}
-
-const inviteCode=new URLSearchParams(location.search).get("huone")?.toUpperCase();
+function inviteUrl(code) {
+  const url = new URL(location.href);
+  url.search = "";
+  url.hash = code;
+  return url.href;
+}
+function readRoomCode() {
+  const url = new URL(location.href);
+  const value = url.hash.slice(1).toUpperCase();
+  return /^[A-HJ-NP-Z2-9]{6}$/.test(value) ? value : url.searchParams.get("huone")?.toUpperCase();
+}
+const inviteCode = readRoomCode();
+if (location.protocol !== "file:") {
+  const url = new URL(location.href);
+  if (staticHost && /\/kortteli\/(index\.html)?$/.test(url.pathname)) {
+    const base = document.createElement("base");
+    base.href = new URL(".", url).href;
+    document.head.prepend(base);
+    url.pathname = new URL("../k/", url).pathname;
+  }
+  url.searchParams.delete("v");
+  if (inviteCode && /^[A-HJ-NP-Z2-9]{6}$/.test(inviteCode)) {
+    url.searchParams.delete("huone");
+    url.hash = inviteCode;
+  }
+  if (url.href !== location.href) history.replaceState(null, "", url);
+}
 const previousSeat=load(roomKey,sessionStorage)||load(lastSeatKey);
 let credentials=!networkAvailable||(inviteCode&&inviteCode!==previousSeat?.code)||(previousSeat?.server&&previousSeat.server!==serverKey)?null:previousSeat,room=null,busy=false,polling=false,botTimer=0,toastTimer=0,sound=!!load("kortteli.sound"),ctx=null,modal="",activeId=null,connected=true;
 let formSeats=names.map((name,i)=>({name,bot:i!==0})),formCount=4,localRounds=30;
@@ -391,7 +415,7 @@ async function sync(){
     else if(connected){connected=false;render();pulse("Huoneyhteys katkesi. Yritetään uudelleen.");}
   }finally{polling=false;}
 }
-function clearRoom(){const clean=new URL(location.href);clean.searchParams.delete("huone");if(location.protocol!=="file:")window.history.replaceState(null,"",clean);
+function clearRoom(){const clean=new URL(location.href);clean.searchParams.delete("huone");clean.hash="";if(location.protocol!=="file:")window.history.replaceState(null,"",clean);
   if(load(lastSeatKey)?.token===credentials?.token)save(lastSeatKey,null);room=null;credentials=null;connected=true;save(roomKey,null,sessionStorage);}
 async function act(type,extra={},seat){
   const outsideTurn=["offer","accept","reject","cancel","bankrupt","bid","fold"].includes(type);
@@ -490,7 +514,7 @@ function localForm(){
 function capture(form){const d=new FormData(form);localRounds=Number(d.get("roundLimit"))||30;for(let i=0;i<formCount;i++){if(d.has("name"+i))formSeats[i]={name:String(d.get("name"+i)),bot:d.get("bot"+i)==="1"};}}
 function online(tab="create"){
   if(room){lobby();return;}
-  const code=new URLSearchParams(location.search).get("huone")||"";
+  const code=readRoomCode()||"";
   if(!networkAvailable){show("online","Pelaa verkossa",'<div class="modal-content"><p>Käynnistä verkkopeli pelin kansiosta komennolla <code>npm start</code> ja avaa selaimessa <code>http://localhost:3000</code>.</p><p>Kaverit liittyvät palvelimesi osoitteessa. Samassa Wi-Fi-verkossa käytetään isännän lähiverkko-osoitetta ja porttia 3000.</p></div>');return;}
   show("online","Pelaa verkossa",'<div class="form"><div class="tabs">'+button("create-tab","Luo huone",tab==="create"?"selected":"")+button("join-tab","Liity huoneeseen",tab==="join"?"selected":"")+'</div><form class="form" id="net-form" data-mode="'+tab+'"><label class="field">Pelaajanimi<input required name="name" maxlength="20" value="'+esc(load("kortteli.name")||"")+'" placeholder="Nimesi"></label>'+(tab==="join"?'<label class="field">Huonekoodi<input name="code" maxlength="6" minlength="6" required value="'+esc(code)+'" autocapitalize="characters" placeholder="ABC234"></label>':roundSelect("roundLimit",20)+'<p>Jaa kutsu 1–3 kaverille. Voit sulkea välilehden ja palata samaan peliin tällä selaimella.</p>')+'<button class="action">'+(tab==="create"?"Luo huone":"Liity peliin")+'</button><p class="error" role="status"></p></form></div>');
 }
@@ -585,11 +609,11 @@ document.addEventListener("click",async e=>{
       }
       clearRoom();close();render();break;
     }
-    case "copy":{const url=new URL(location.href);url.search="";url.hash="";url.searchParams.set("huone",room.code);try{await navigator.clipboard.writeText(url.href);pulse("Kutsulinkki kopioitu.");}catch{show("invite","Kutsulinkki",'<div class="form"><label class="field">Kopioi osoite<input readonly value="'+esc(url.href)+'"></label>'+button("lobby","Takaisin","secondary")+'</div>');$("#modal-body input").select();}break;}
+    case "copy":{const url=inviteUrl(room.code);try{await navigator.clipboard.writeText(url);pulse("Kutsulinkki kopioitu.");}catch{show("invite","Kutsulinkki",'<div class="form"><label class="field">Kopioi osoite<input readonly value="'+esc(url)+'"></label>'+button("lobby","Takaisin","secondary")+'</div>');$("#modal-body input").select();}break;}
   }
 });
 render();
-if(credentials){void sync();}else if(new URLSearchParams(location.search).has("huone"))online("join");
+if(credentials){void sync();}else if(inviteCode)online("join");
 setInterval(()=>{
   if(!room && !credentials && G.expireAuction(local)){save(localKey,local);render();}
   if(!document.hidden && room?.game?.auction)void sync();

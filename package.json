@@ -4,6 +4,6 @@
   "engines": { "node": ">=24 <25" },
   "scripts": {
     "start": "node railway.mjs",
-    "test": "npm --prefix kortteli test && npm --prefix harbor-and-deed test"
+    "test": "node scripts/short-pages.mjs --check && npm --prefix kortteli test && npm --prefix harbor-and-deed test"
   }
 }
