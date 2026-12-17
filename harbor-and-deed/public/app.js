@@ -1,4 +1,4 @@
-import { boardFor, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.4.0';
+import { boardFor, groups, groupTiles, settings, tilePosition, tokens } from './board.js?v=1.15.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.4.0';
 
 
@@ -40,7 +40,7 @@ document.addEventListener('fullscreenchange', () => {
   fullscreen.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)));
 });
 
-const pages = location.hostname.endsWith('.github.io');
+const pages = location.hostname.endsWith('.github.io') || location.hostname === 'nlimonopoly.space';
 const apiBase = pages ? 'https://dlejaaorjeemvbxwgdvr.supabase.co/functions/v1/harbor-rooms'
   : location.pathname.startsWith('/harbor-and-deed/') ? '/harbor-and-deed' : '';
 const roomCodePattern = /^[A-F0-9]{12}$/;
@@ -182,7 +182,7 @@ async function request(path, { data, token = session?.token, signal } = {}) {
   try { result = await response.json(); }
   catch { throw new Error('Pelipalvelimen vastausta ei saatu.'); }
   const date = Date.parse(response.headers.get('date'));
-  if (Number.isFinite(date)) clockOffset = date - Date.now();
+  if (Number.isFinite(date) && !game?.serverNow) clockOffset = date - Date.now();
   if (!response.ok) {
     if (result.state) applyState(result.state);
     throw Object.assign(new Error(result.error || 'Pelipalvelin ei hyväksynyt pyyntöä.'), { status: response.status });
@@ -337,7 +337,7 @@ async function followSnapshots(signal) {
       }
       streamStatus = 'live';
       retry = 1000;
-      delay = document.hidden ? 6000 : 1800;
+      delay = document.hidden ? 6500 : game?.auction ? 250 : 950;
     } catch (error) {
       if (signal.aborted) return;
       if (error.status === 401 || error.status === 404) {
@@ -376,7 +376,7 @@ async function connect() {
       }
       if (!result.ok) throw new Error('Yhteys pelihuoneeseen ei auennut.');
       const date = Date.parse(result.headers.get('date'));
-      if (Number.isFinite(date)) clockOffset = date - Date.now();
+      if (Number.isFinite(date) && !game?.serverNow) clockOffset = date - Date.now();
       streamStatus = 'live';
       delay = 700;
       renderConnection();
@@ -424,6 +424,7 @@ async function connect() {
 function applyState(state) {
   if (game && state.sequence <= game.sequence) return;
   const previous = game;
+  if (Number.isFinite(state.serverNow)) clockOffset = state.serverNow - Date.now();
   game = state;
   if (game.inviteKey) {
     const currentInvite = activeOptions().privateRoom ? game.inviteKey : '';
@@ -449,7 +450,7 @@ function applyState(state) {
 
 function clock() {
   const timer = byId('deadline');
-  if (!timer || !game?.deadline) return;
+  if (!timer || game?.auction || !game?.deadline) return;
   const seconds = Math.max(0, Math.ceil((game.deadline - Date.now() - clockOffset) / 1000));
   timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} jäljellä`;
 }
@@ -462,7 +463,23 @@ function renderConnection() {
   indicator.dataset.mode = streamStatus;
 }
 
+function renderAuction() {
+  const auction = game?.auction;
+  if (!auction) return window.showAuctionPanel(null);
+  const tile = board[auction.tile];
+  const seats = game.players.filter(p => !p.bankrupt && !p.bot && (p.id === session.playerId));
+  window.showAuctionPanel({
+    tile, color: groups[tile.group]?.color, price: auction.bid, min: auction.bid + 10,
+    players: new Map(game.players.map(p => [p.id, { ...p, color: tokens[p.color ?? p.seat].color }])),
+    seats: seats.map(p => p.id), leader: auction.leader, bidders: auction.bidders,
+    remaining: () => game.deadline - Date.now() - clockOffset,
+    bid: (id, amount) => act('bid', { amount }).catch(() => {}),
+    fold: id => act('passBid').catch(() => {}),
+  });
+}
+
 function renderStage() {
+  renderAuction();
   document.body.dataset.phase = game?.status ?? 'setup';
   const eyebrow = node('p', 'eyebrow');
   const title = node('h2');
@@ -542,27 +559,14 @@ function renderStage() {
   title.textContent = myTurn() ? 'Sinun vuorosi' : `Vuorossa ${turnPlayer?.name}`;
   const timer = node('span', 'deadline');
   timer.id = 'deadline';
+  if (current && !current.bankrupt) support.append(button('Konkurssi', () => confirmBankruptcy(current), 'button button-danger'));
   description.after(timer);
   clock();
 
   if (game.phase === 'auction') {
-    const auction = game.auction;
-    title.textContent = 'Huutokauppa';
-    const next = playerFor(auction.bidder);
-    description.textContent = `${board[auction.tile].name} · ${auction.bid ? `Korkein tarjous ${euro(auction.bid)}` : 'Lähtötarjous 10 €'}`;
-    description.append(document.createElement('br'), document.createTextNode(next?.id === current?.id ? 'Nyt on sinun tarjousvuorosi.' : `Vuorossa ${next?.name}.`));
-    if (auction.bidder === current?.id) {
-      const bid = field('Tarjouksesi', 'bid-amount', 'number');
-      bid.input.min = auction.bid + 10;
-      bid.input.max = current.cash;
-      bid.input.step = '1';
-      bid.input.required = true;
-      bid.input.value = auction.bid + 10;
-      const controls = formWithSubmit('Tarjoa', () => act('bid', { amount: bid.input.valueAsNumber }));
-      controls.form.prepend(bid.row);
-      controls.submit.disabled = current.cash < auction.bid + 10;
-      primary.append(controls.form, actionButton('Ohita', 'passBid'));
-    }
+    timer.hidden = true;
+    title.textContent = 'Huutokauppa · ' + board[game.auction.tile].name;
+    description.textContent = 'Jokainen tarjous palauttaa kelloon 5 sekuntia.';
   } else if (game.phase === 'roll') {
     description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : '';
     if (myTurn()) {
@@ -585,7 +589,6 @@ function renderStage() {
     description.textContent = `${turnPlayer.name} on velkaa ${euro(game.debt.amount)} (${game.debt.reason}).`;
     if (myTurn()) {
       description.append(document.createElement('br'), document.createTextNode('Hanki rahaa myymällä rakennuksia, panttaamalla tontti tai käymällä kauppaa.'));
-      primary.append(button('Hakeudu konkurssiin', confirmBankruptcy, 'button button-danger'));
     }
   } else {
     if (!myTurn()) description.textContent = 'Odotetaan vuoron päättymistä.';
@@ -603,8 +606,8 @@ function renderStage() {
     }
     timer.after(card);
   }
-  if (canManage()) {
-    support.append(button('Kauppa', tradeDialog, 'button button-secondary', Boolean(game.offer)));
+  if (current && !current.bankrupt) {
+    support.append(button('Kauppa', () => tradeDialog(current), 'button button-secondary', Boolean(game.offer)));
   }
 }
 
@@ -989,11 +992,14 @@ function hostDialog() {
   content.append(actions);
 }
 
-function confirmBankruptcy() {
+function confirmBankruptcy(player) {
   const content = openDialog('Hakeudutko konkurssiin?');
-  content.append(node('p', '', 'Pelisi päättyy. Käteinen ja tontit siirtyvät velkojalle. Jos velkoja on pankki, tontit palautuvat pankille.'));
+  const creditor = game.turn === player.id && playerFor(game.debt?.creditor);
+  content.append(node('p', '', player.name + ' putoaa pelistä pysyvästi. ' +
+    (creditor ? 'Käteinen ja tontit siirtyvät pelaajalle ' + creditor.name + '.' : 'Tontit palautuvat pankille.')));
   const actions = node('div', 'dialog-actions');
-  actions.append(button('Jatka peliä', () => dialog.close()), actionButton('Hakeudu konkurssiin', 'bankrupt', { style: 'danger', after: () => dialog.close() }));
+  actions.append(button('Jatka peliä', () => dialog.close()), button('Hakeudu konkurssiin', () =>
+    act('bankrupt', {}, () => dialog.close()).catch(() => {}), 'button button-danger'));
   content.append(actions);
 }
 
@@ -1103,8 +1109,7 @@ function viewTile(id) {
   content.append(actions);
 }
 
-function tradeDialog() {
-  const current = me();
+function tradeDialog(current) {
   const content = openDialog('Tee kauppatarjous');
   const partner = node('select');
   const partnerLabel = node('label', '', 'Kauppakumppani');
@@ -1132,7 +1137,7 @@ function tradeDialog() {
     const cash = field('Käteinen (€)', `${key}-cash`, 'number');
     cash.input.value = '0';
     cash.input.min = '0';
-    cash.input.max = player.cash;
+    cash.input.max = player.cash - (game.auction?.leader === player.id ? game.auction.bid : 0);
     cash.input.required = true;
     set.append(cash.row);
     for (const tile of holdings(player.id)) {

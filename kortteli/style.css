@@ -236,3 +236,7 @@ input,select{border:1px solid #506079;background:#10172b;color:var(--text);borde
   .deed-intro h3 { font-size: 19px; overflow-wrap: anywhere }
   .form input, .form select { font-size: 16px }
 }
+
+.management {flex-wrap:wrap;gap:6px}
+.management .linkbtn {flex:1 1 auto;min-height:36px}
+.management [data-action=bankruptcy] {color:#ffa6ac}

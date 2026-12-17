@@ -70,7 +70,7 @@ test("auction awards one deed and debits only the last bidder",()=>{
   s.players[0].pos=3;s.phase="buy";
   G.apply(s,0,{type:"auction"});
   assert.equal(G.actor(s),1);assert.equal(G.minimumBid(s),50);
-  assert.throws(()=>G.apply(s,0,{type:"bid",price:50}));
+  assert.throws(()=>G.apply(s,0,{type:"bid",price:49}));
   assert.throws(()=>G.apply(s,1,{type:"bid",price:1600}));
   G.apply(s,1,{type:"bid",price:50});G.apply(s,2,{type:"bid",price:60});
   G.apply(s,0,{type:"fold"});G.apply(s,1,{type:"fold"});
@@ -94,4 +94,67 @@ test("accepting a land swap settles both deeds and the cash difference",()=>{
 test("short match ends after the twelfth complete round",()=>{
   const s=G.newGame([{name:"A"},{name:"B"}],12);s.round=12;s.turn=1;s.phase="end";
   G.apply(s,1,{type:"end"});assert.equal(s.phase,"over");assert.deepEqual(s.winners,[0,1]);
+});
+
+test("shared five-second auction closes once, even after a last-millisecond bid",()=>{
+  const s=G.newGame([{name:"A"},{name:"B"},{name:"C"}]);
+  s.players[0].pos=3;s.phase="buy";
+  const act=(who,type,now,price)=>G.apply(s,who,{type,price},Math.random,now);
+  act(0,"auction",1000);
+  assert.equal(s.auction.deadline,6000);
+  act(2,"bid",5999,50);
+  assert.throws(()=>act(2,"bid",6001,80));
+  act(1,"fold",6500);
+  assert.equal(s.auction.deadline,10999);
+  assert.throws(()=>act(1,"bid",7000,100));
+  act(0,"bid",10998,90);
+  assert.equal(G.expireAuction(s,15997),false);
+  assert.throws(()=>act(2,"bid",15998,100));
+  assert.equal(G.expireAuction(s,15998),true);
+  assert.equal(G.expireAuction(s,15998),false);
+  assert.equal(s.deeds[3].owner,0);
+  assert.equal(s.players[0].cash,1410);
+  assert.equal(s.phase,"end");
+});
+
+test("off-turn trades leave normal actions available and reserve the leading bid",()=>{
+  const s=G.newGame([{name:"A"},{name:"B"},{name:"C"}]);
+  s.deeds[1].owner=2;
+  G.apply(s,1,{type:"offer",tile:1,price:200});
+  assert.equal(s.phase,"roll");
+  G.apply(s,2,{type:"accept"});
+  assert.equal(s.turn,0);assert.equal(s.deeds[1].owner,1);
+  assert.throws(()=>G.apply(s,1,{type:"roll"}));
+  s.players[0].pos=3;s.phase="buy";G.apply(s,0,{type:"auction"});
+  G.apply(s,2,{type:"offer",tile:1,price:300});
+  G.apply(s,2,{type:"bid",price:1500});
+  assert.throws(()=>G.apply(s,1,{type:"accept"}));
+  G.apply(s,1,{type:"bankrupt"});
+  assert.equal(s.turn,0);assert.equal(s.offer,null);assert.equal(s.deeds[1].owner,-1);
+  assert.equal(s.auction.leader,2);
+  G.apply(s,0,{type:"bankrupt"});
+  assert.deepEqual(s.winners,[2]);
+});
+
+test("a bankrupt leader cannot win and the original roller can drop out",()=>{
+  const s=G.newGame(["A","B","C","D"].map(name=>({name})));
+  s.players[0].pos=3;s.phase="buy";
+  G.apply(s,0,{type:"auction"});G.apply(s,2,{type:"bid",price:90});
+  G.apply(s,2,{type:"bankrupt"});
+  assert.equal(s.auction.leader,null);assert.equal(G.minimumBid(s),50);
+  G.apply(s,1,{type:"bid",price:60});G.apply(s,0,{type:"bankrupt"});
+  G.expireAuction(s,s.auction.deadline);
+  assert.equal(s.turn,1);assert.equal(s.phase,"roll");assert.equal(s.deeds[3].owner,1);
+});
+
+test("no bids at timeout and no stale offer when an unrelated player leaves",()=>{
+  const s=G.newGame(["A","B","C","D"].map(name=>({name})));
+  s.deeds[1].owner=1;
+  G.apply(s,2,{type:"offer",tile:1,price:90});
+  G.apply(s,3,{type:"bankrupt"});
+  assert.equal(s.offer.seller,1);
+  G.apply(s,2,{type:"cancel"});
+  s.players[0].pos=3;s.phase="buy";G.apply(s,0,{type:"auction"});
+  G.expireAuction(s,s.auction.deadline);
+  assert.equal(s.deeds[3].owner,-1);assert.equal(s.phase,"end");
 });
