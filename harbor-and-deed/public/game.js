@@ -1,6 +1,6 @@
 import { board, boardFor, groups, groupTiles, jailIndex, settings, route, stepFrom, tokens, availableColor } from './board.js?v=1.13.0';
 import { cashChoices, defaultOptions, maps, roomOptions } from './options.js?v=1.11.0';
-import { decksFor } from './cards.js?v=1.14.0';
+import { decksFor, kauppis, kauppisResults } from './cards.js?v=1.15.0';
 
 export class GameError extends Error {
   constructor(message, status = 400) {
@@ -66,10 +66,12 @@ function dealDecks(map) {
   const orders = {};
   for (const [key, cards] of Object.entries(decksFor(map))) {
     const order = shuffle(cards.length);
-    // Let the group encounter a choice early, at a random point in the first six draws.
-    const choice = order.findIndex(i => cards[i].choice === 'krouvi');
-    if (choice >= 6) {
-      const first = randomBelow(6);
+    // Keep both choices in the first six draws, in distinct random slots.
+    const early = shuffle(6);
+    for (const kind of ['kauppis', 'krouvi']) {
+      const choice = order.findIndex(i => cards[i].choice === kind);
+      if (choice < 0) continue;
+      const first = early.pop();
       [order[first], order[choice]] = [order[choice], order[first]];
     }
     orders[key] = order;
@@ -84,7 +86,7 @@ export function makeRoom(code, player, now, options = defaultOptions, inviteKey 
     deadline: null, purchase: null, auction: null, debt: null, offer: null, card: null,
     assets: {}, log: [], logId: 0, chat: [], chatId: 0, revision: 0, sequence: 0,
     winner: null, updatedAt: now,
-    decks: dealDecks(options.map), deckEdition: 3,
+    decks: dealDecks(options.map), deckEdition: 4,
   };
 }
 
@@ -134,6 +136,9 @@ function finishLanding(game) {
 }
 
 function sendToJail(game, player) {
+  const reason = game.doubles === 3 ? 'Kolmet tuplat peräkkäin.' :
+    game.card?.title ? game.card.title + '.' : 'Vartijat ottivat kiinni.';
+  game.card = { deck: 'jail', image: 'vankila', title: 'Mene vankilaan', text: reason + ' Et saa lähtörahaa.' };
   game.lastPath?.push(jailIndex);
   player.position = jailIndex;
   player.jail = 0;
@@ -291,16 +296,44 @@ function resolveKrouvi(game, player) {
   }
 }
 
+function chooseKauppis(game, player, give, random) {
+  const second = game.phase === 'kauppisMore';
+  const spent = (second ? 5 : 0) + (give ? 5 : 0);
+  let result = second ? kauppis.stop : kauppis.pass;
+  if (give) {
+    requireThat(player.cash >= 5, 'Tarvitset vitosen käteistä.');
+    // This is a loan to the character. It never feeds the vacation pot.
+    player.cash -= 5;
+    addLog(game, player.name + (second ? ' antoi Kauppikselle toisen vitosen.' : ' antoi Kauppikselle 5 €.'));
+    if (!second && random(5) === 0) {
+      game.card = { deck: 'event', ...kauppis.more };
+      return setPhase(game, 'kauppisMore');
+    }
+    let ticket = random(1000);
+    result = kauppisResults.find(row => (ticket -= row.weight) < 0);
+  }
+  const { title, image, text, payout = 0, pot = 0 } = result;
+  player.cash += payout;
+  // The card shows the full story's net, even when the first five were
+  // already debited in the preceding decision. Only payout is credited.
+  game.card = { deck: 'event', title, image, text, payout, pot, spent, cash: payout - spent };
+  addLog(game, player.name + ' · ' + title + ' ' + (pot ? money(pot) + ' puoliksi. ' : '') +
+    'Annoit ' + money(spent) + ', sait ' + money(payout) + '.');
+  finishLanding(game);
+}
+
 function updateDecks(game) {
-  if (game.deckEdition >= 3) return;
+  if (game.deckEdition >= 4) return;
   // Preserve the relative order of all old cards in older rooms.
   for (const [key, cards] of Object.entries(decksFor(roomOptions(game).map))) {
     const order = game.decks[key];
     for (let id = 0; id < cards.length; id++) {
-      if (!order.includes(id)) order.splice(randomBelow(order.length+1), 0, id);
+      if (order.includes(id)) continue;
+      const slots = cards[id].choice === 'kauppis' ? Math.min(order.length + 1, 6) : order.length + 1;
+      order.splice(randomBelow(slots), 0, id);
     }
   }
-  game.deckEdition = 3;
+  game.deckEdition = 4;
 }
 
 function drawCard(game, player, key, depth) {
@@ -324,9 +357,9 @@ function drawCard(game, player, key, depth) {
   const text = card.text.replace('{property}', property ?? '');
   game.card = { title: card.title, text, deck: key, image: card.image ?? null, cash: card.cash ?? null };
   addLog(game, `${player.name} nosti kortin ”${card.title}”. ${text}`);
-  if (card.choice === 'krouvi') {
+  if (card.choice === 'krouvi' || card.choice === 'kauppis') {
     game.offer = null;
-    return setPhase(game, 'krouvi');
+    return setPhase(game, card.choice);
   }
   if (card.jail) return sendToJail(game, player);
   if (card.pardon) player.pardons++;
@@ -558,7 +591,7 @@ export function joinRoom(game, player) {
   addLog(game, `${player.name} liittyi huoneeseen.`);
 }
 
-export function applyAction(game, playerId, action, now, rollDice = () => [1 + randomBelow(6), 1 + randomBelow(6)]) {
+export function applyAction(game, playerId, action, now, rollDice = () => [1 + randomBelow(6), 1 + randomBelow(6)], random = randomBelow) {
   const player = findPlayer(game, playerId);
   requireThat(player, 'Pelipaikka ei ole enää käytettävissä.', 403);
   game.now = now;
@@ -627,6 +660,13 @@ export function applyAction(game, playerId, action, now, rollDice = () => [1 + r
       return advanceAuction(game);
     }
     requireThat(game.turn === player.id, 'It is not your turn.', 403);
+    if (game.phase === 'kauppis' || game.phase === 'kauppisMore') {
+      const first = game.phase === 'kauppis';
+      const yes = first ? 'give5' : 'giveMore5';
+      const no = first ? 'refuse5' : 'stop5';
+      requireThat(action.type === yes || action.type === no, 'Valitse, annatko vitosen.');
+      return chooseKauppis(game, player, action.type === yes, random);
+    }
     if (canManage(game.phase) && ['build', 'sellBuilding', 'mortgage', 'unmortgage'].includes(action.type)) {
       requireThat(Number.isInteger(action.tileId), 'Choose a deed.');
       return manageAsset(game, player, action.type, action.tileId);
@@ -683,7 +723,11 @@ export function playBotDecision(game, now) {
   }
   if (!actor?.bot) return false;
   let action;
-  if (game.phase === 'krouvi') {
+  if (game.phase === 'kauppis') {
+    action = { type: actor.cash >= 5 ? 'give5' : 'refuse5' };
+  } else if (game.phase === 'kauppisMore') {
+    action = { type: actor.cash >= 105 ? 'giveMore5' : 'stop5' };
+  } else if (game.phase === 'krouvi') {
     action = { type: actor.cash >= 20 ? 'give20' : 'refuse20' };
   } else if (game.phase === 'auction') {
     const amount = game.auction.bid + 10;
@@ -713,7 +757,10 @@ export function expireDecision(game, now) {
   game.now = now;
   const player = activePlayer(game);
   try {
-    if (game.phase === 'krouvi') {
+    if (game.phase === 'kauppis' || game.phase === 'kauppisMore') {
+      addLog(game, player.name + ' ei vastannut ajoissa.');
+      chooseKauppis(game, player, false);
+    } else if (game.phase === 'krouvi') {
       addLog(game, `${player.name} ei vastannut ajoissa.`);
       chooseKrouvi(game, player, false);
     } else if (game.phase === 'auction') {

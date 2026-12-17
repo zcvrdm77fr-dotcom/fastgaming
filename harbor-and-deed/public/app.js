@@ -1,10 +1,10 @@
-import { makeSounds, gameSounds, cardSound } from './sound.js?v=1.14.0';
+import { makeSounds, gameSounds, cardSound } from './sound.js?v=1.15.0';
 import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
-import { cardPhoto } from './art.js?v=1.14.0';
-import { decksFor } from './cards.js?v=1.14.0';
-import { applyAction, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.14.0';
-import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.14.0';
+import { cardPhoto } from './art.js?v=1.15.0';
+import { decksFor, kauppis, kauppisResults } from './cards.js?v=1.15.0';
+import { applyAction, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.15.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.15.0';
 import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, spaRent } from './board.js?v=1.13.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.11.0';
 
@@ -409,7 +409,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.14.0');
+  url.searchParams.set('v', '1.15.0');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -749,7 +749,18 @@ function renderStage() {
     return;
   }
 
-  if (game.phase === 'krouvi') {
+  if (game.phase === 'kauppis' || game.phase === 'kauppisMore') {
+    const second = game.phase === 'kauppisMore';
+    if (myTurn()) {
+      title.textContent = localGame && !game.solo ? turnPlayer.name + ' valitsee' : second ? 'Annatko vielä 5 €?' : 'Annatko 5 €?';
+      description.textContent = current.cash < 5 ? 'Taskussa on alle vitonen.' :
+        localGame ? 'Vain pelirahaa.' : 'Jos aika loppuu, pidät rahasi.';
+      rollAction.append(
+        actionButton(second ? 'Anna vielä 5 €' : 'Anna 5 €', second ? 'giveMore5' : 'give5', { style: 'primary', disabled: current.cash < 5 }),
+        actionButton(second ? 'Ei enempää' : 'Älä anna', second ? 'stop5' : 'refuse5')
+      );
+    } else description.textContent = turnPlayer.name + ' miettii vitosen kohtaloa.';
+  } else if (game.phase === 'krouvi') {
     if (myTurn()) {
       title.textContent = localGame && !game.solo ? turnPlayer.name + ' valitsee' : 'Annatko 20 €?';
       description.textContent = current.cash < 20 ? 'Taskussa on alle 20 €.' : localGame ? 'Valitse laudan keskeltä.' : 'Jos aika loppuu, et anna rahaa.';
@@ -1033,6 +1044,7 @@ const places = {
   38:'kylpyla',
 };
 function placeNames(tile) {
+  if (tile.type === 'jail') return ['vankila'];
   if (tile.name === 'Naantalin Kaivohuone') return [];
   if (tile.id === 30) return ['silta','vanha-silta'];
   return places[tile.id] ? [places[tile.id]] : [];
@@ -1043,7 +1055,8 @@ function placeImage(tile, className, name = placeNames(tile)[0]) {
   const img = node('img', className);
   img.decoding = 'async';
   img.alt = className === 'place-large' ? tile.name + ' · pelin kuvitus' : '';
-  img.src = className === 'place-large' ? photoURL(name) : photoURL(name + '-pieni');
+  img.src = name === 'vankila' ? './memes/vankila.webp' :
+    className === 'place-large' ? photoURL(name) : photoURL(name + '-pieni');
   img.draggable = false;
   return img;
 }
@@ -1225,7 +1238,7 @@ function renderBoard(previous, journey) {
   const label = values ? 'Nopat ' + values.join(' ja ') : '';
   dice.setAttribute('aria-label', demo ? 'Kokeile noppia' : dice.disabled ? label || 'Nopat' : 'Heitä noppia. ' + label);
   const status = byId('board-status');
-  const statusText = game?.status === 'playing' && game.phase !== 'auction' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi','purchase','end','debt'].includes(game.phase))
+  const statusText = game?.status === 'playing' && game.phase !== 'auction' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi','kauppis','kauppisMore','purchase','end','debt'].includes(game.phase))
     ? playerFor(game.turn)?.name ?? ''
     : '';
   const activePlayer = playerFor(game?.turn);
@@ -1623,6 +1636,7 @@ function viewTile(id) {
     content.append(photos);
   }
   if (!tile.price) {
+    if (tile.type === 'goToJail') content.append(jailScene());
     const details = node('p', '', specialDetails[tile.type] ?? `Maksa pankille ${euro(tile.amount)}, kun saavut tähän ruutuun.`);
     details.lang = 'fi';
     content.append(details);
@@ -1844,6 +1858,7 @@ byId('rules-button').addEventListener('click', () => {
     ['Omistajien värit', 'Vapaat kohteet ovat harmaita. Kun pelaaja ostaa kohteen, ruutu saa hänen nappulansa värin. Ruutuun pysähtyvä vieras ei vaihda sen väriä. Avaa ruutu nähdäksesi omistajan ja saman alueen muut kiinteistöt.'],
     ['Naantalin kylpylä', spaRule],
     ['Taimon Krouvi', 'Posti- tai Yllätys-ruudussa sinulta voidaan pyytää 20 €. Jos annat rahat, saat 30 € takaisin jommankumman seuraavan oman vuorosi alussa. Jos kieltäydyt tai aika loppuu, menetät 75 € seuraavan oman vuorosi alussa. Tuplat eivät aikaista tapahtumaa.'],
+    ['Kauppis Final Boss', 'Yllätyskortissa voit antaa 5 pelieuroa tai kieltäytyä. Kauppis pyytää toista vitosta 20 %:n todennäköisyydellä. Saat päättää uudelleen. Ajan loppuessa et anna rahaa. 12 tuloksesta kaksi on isoja osumia, joiden yhteinen todennäköisyys on 1 % tulosta arvottaessa. Saat silloin puolet potista.'],
     ['Voita peli', 'Velka maksetaan automaattisesti, kun rahaa on tarpeeksi. Maksamaton velka voi johtaa konkurssiin. Vuoron eri toiminnoille on 150 sekuntia ja huutokauppavuorolle 30 sekuntia. Viimeinen jäljelle jäänyt voittaa.'],
   ];
   for (const [heading, text] of sections) rules.append(node('h3', '', heading), node('p', '', text));
@@ -2090,7 +2105,8 @@ function queueBot() {
   const state = localGame;
   if (!nextBot(state) || table.classList.contains('tossing') || document.hidden) return;
   const showCard = state.card && state.phase !== 'auction';
-  const delay = showCard ? (fastBots ? 550 : 1550) : fastBots ? 125 :
+  const feature = state.card?.image === 'vankila' || state.card?.image?.startsWith('kauppis-');
+  const delay = showCard ? (fastBots ? 550 : feature ? 2650 : 1550) : fastBots ? 125 :
     state.phase === 'auction' ? 230 : 425;
   botTimer = setTimeout(() => {
     if (localGame !== state || document.hidden) return;
@@ -2141,8 +2157,20 @@ const pictures = {
   dj: 'Aurinkolasipäinen kissa levysoittimien takana',
   hirvi: 'Hirvi vaahtokylvyssä',
 };
+function jailScene(reason = '') {
+  const scene = node('article','jail-scene');
+  const photo = node('img','jail-photo');
+  photo.src = './memes/vankila.webp';
+  photo.alt = 'Kaksi sinipukuista vartijaa ja karvainen vanki Muumimaailman kaltereiden takana. Muokattu kuva.';
+  const gate = node('div','jail-gate');
+  gate.setAttribute('aria-hidden','true');
+  scene.append(photo,gate,node('strong','','Mene vankilaan'));
+  if (reason) scene.append(node('p','',reason));
+  return scene;
+}
+
 function picture(card) {
-  const photo = cardPhoto(card.title);
+  const photo = cardPhoto(card.title, card.image);
   if (photo) {
     const image = node('div', 'card-meme still');
     image.setAttribute('role', 'img');
@@ -2170,6 +2198,7 @@ function picture(card) {
   return image;
 }
 function drawCard(card) {
+  if (card.image === 'vankila') return jailScene(card.text);
   // Refresh previously saved cards without changing their monetary result.
   if (card.image === 'pantti') card = decksFor(activeOptions().map).post.find(entry => entry.image === 'pantti');
   const replacement = card.image === 'kkona-taksi' ? 'kkona-dippi' : card.image === 'kkona-vene' ? 'kkona-vaahto' : null;
@@ -2177,7 +2206,11 @@ function drawCard(card) {
   const item = node('article','card-drawn');
   const heading = node('div','meme-heading');
   heading.append(node('strong','',card.title));
-  if (card.cash) heading.append(node('b',card.cash > 0 ? 'gain' : 'loss',(card.cash > 0 ? '+' : '')+euro(card.cash)));
+  if (card.pot) item.classList.add('big-hit');
+  if (card.spent !== undefined) {
+    if (card.spent) heading.append(node('b',card.cash > 0 ? 'gain' : card.cash < 0 ? 'loss' : '',
+      'Netto ' + (card.cash > 0 ? '+' : '') + euro(card.cash)));
+  } else if (card.cash) heading.append(node('b',card.cash > 0 ? 'gain' : 'loss',(card.cash > 0 ? '+' : '')+euro(card.cash)));
   const art = picture(card);
   if (art) item.append(art);
   item.append(heading,node('p','',card.text));
@@ -2196,10 +2229,21 @@ function showLandedCard(card) {
   const key = [game.turn,game.round,game.lastRoll?.id,card.image,card.title].join('/');
   if (box.dataset.key === key) return;
   box.dataset.key = key;
+  box.dataset.kind = card.image === 'vankila' ? 'jail' : card.image?.startsWith('kauppis-') ? 'kauppis' : 'standard';
+  if (box.dataset.kind === 'jail') {
+    box.replaceChildren(drawCard(card));
+    box.hidden = false;
+    return;
+  }
   box.dataset.flow = card.cash > 0 ? 'gain' : card.cash < 0 ? 'loss' : 'story';
-  box.dataset.choice = game.phase === 'krouvi' ? 'yes' : 'no';
+  box.dataset.choice = ['krouvi','kauppis','kauppisMore'].includes(game.phase) ? 'yes' : 'no';
   const face = drawCard(card);
   const label = node('span','card-source', card.deck === 'krouvi' ? 'Taimon Krouvi' : card.deck === 'post' ? 'Posti' : 'Yllätys');
+  if (box.dataset.kind === 'kauppis') {
+    label.textContent = card.spent !== undefined
+      ? 'Annoit ' + euro(card.spent) + ' · Sait ' + euro(card.payout)
+      : game.phase === 'kauppisMore' ? 'Kauppis · lisäpyyntö' : 'Yllätys · pelirahaa';
+  }
   face.prepend(label);
   if (!face.querySelector('.card-meme')) {
     const stamp = node('div', 'stamp');
@@ -2221,17 +2265,46 @@ function showLandedCard(card) {
   box.hidden = false;
 }
 
+function previewJail() {
+  const content = openDialog('Muumimaailman vankila');
+  const replay = () => {
+    content.replaceChildren(jailScene('Et saa lähtörahaa.'),button('Näytä uudelleen', replay));
+    sounds.play('jail');
+  };
+  replay();
+}
+
+// The gallery never calls act() or consumes a draw, including in an online room.
+function showKauppis() {
+  const content = openDialog('Kauppis Final Boss');
+  const choices = node('div','meme-list boss-choices');
+  choices.append(...Object.values(kauppis).map(drawCard));
+  const results = node('div','meme-list');
+  for (const card of [...kauppisResults].reverse()) {
+    const face = drawCard(card);
+    const amount = card.payout ? 'Saat ' + euro(card.payout) : 'Ei palautusta';
+    face.append(node('div','boss-payout',amount + ' · ' + (card.weight / 10).toLocaleString('fi-FI') + ' %'));
+    results.append(face);
+  }
+  content.append(node('p','', 'Esikatselu · Kaikki rahat ovat pelirahaa. Kuvat ovat tekoälyllä tehtyjä.'),
+    choices, node('h3','','12 mahdollista loppua'),
+    node('p','', 'Lisävitosta kysytään 20 %:n todennäköisyydellä. Jos kieltäydyt, ensimmäinen vitonen jää Kauppikselle. Alla näkyy, paljonko saat takaisin, kun tulos arvotaan.'),
+    results, button('Katso myös vankila-animaatio',previewJail));
+}
+
 function showDeck(type) {
   const content = openDialog(type === 'event' ? 'Yllätys' : type === 'post' ? 'Posti' : 'Meemikortit');
   const decks = decksFor(activeOptions().map);
   const list = node('div','meme-list');
   const cards = type ? decks[type] : [...decks.event,...decks.post];
   // Keep the new cards together in the preview only. Never sort the live deck.
-  const priority = card => ['kkona-dippi','kkona-vaahto'].includes(card.image) ? -1 : card.image?.startsWith('kkona-') ? 0 : 1;
+  const priority = card => card.choice === 'kauppis' ? -3 : card.jail ? -2 : ['kkona-dippi','kkona-vaahto'].includes(card.image) ? -1 : card.image?.startsWith('kkona-') ? 0 : 1;
   for (const card of [...cards].sort((a,b) => priority(a) - priority(b))) {
     // The preview has no owner. Only a drawn card names the player's property.
     const preview = card.properties ? { ...card, text: card.text.replace(' {property}', '') } : card;
     const face = drawCard(preview);
+    if (card.choice === 'kauppis') face.append(button('Näytä 12 loppua', showKauppis,'button button-primary'));
+    if (card.jail) face.append(button('Katso animaatio', previewJail,'button button-secondary'));
     const listen = button('Kuuntele ääni', () => sounds.play(cardSound(card)), 'sample-sound', !sounds.enabled());
     listen.setAttribute('aria-label','Kuuntele ääni · ' + card.title);
     if (!sounds.enabled()) listen.textContent = 'Peliäänet mykistetty';
@@ -2250,6 +2323,8 @@ if (restored) setLocal(restored);
 else {
   renderEverything();
   if (session) void connect();
+  else if (!code && params.get('kortti') === 'kauppis') showKauppis();
+  else if (!code && params.get('kortti') === 'vankila') previewJail();
 }
 function reconnect() {
   if (session && !localGame && !document.hidden) void connect();

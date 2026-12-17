@@ -3,6 +3,36 @@ const krouvi = {
   image: 'krouvi', choice: 'krouvi',
 };
 
+// The first four frames are the two questions and two ways to walk away.
+// The other twelve are mutually exclusive. Only the game engine draws one.
+export const kauppis = {
+  ask: { title: 'Kauppis Final Boss', choice: 'kauppis', image: 'kauppis-0',
+    text: '”Heitäks vitosen ku depoon? Maksan takas sit ku voitan. Isot osumat puoliks!”' },
+  more: { title: 'Vielä yks vitonen?', image: 'kauppis-1', cash: -5,
+    text: '”Ei osunu. Heitäks viel viis? Vika kerta, vannon.” Eka vitonen meni jo.' },
+  pass: { title: 'Pidit vitoses', image: 'kauppis-2',
+    text: '”Ei sit. Onks sul heittää laturii?” Rahat jäi taskuun.' },
+  stop: { title: 'Pankki meni kiinni', image: 'kauppis-3',
+    text: 'Toista vitosta ei herunut. Lompakosta lensi ulos pelkkä koi.' },
+};
+
+// Weights per thousand, amounts in fictional game currency. For a split
+// the gross pot is the source of truth for both the display and the credit.
+export const kauppisResults = [
+  { weight: 155, title: 'Yhen ohi!', text: '”Kato uusinta!” Katottiin. Ei osunu silläkään kertaa.' },
+  { weight: 115, title: 'Depo meni Nakepiin', text: '”Oli pakko syödä ensin.” Sulle jäi tyhjä kebabpaperi.' },
+  { weight: 110, title: 'Lokki kotiutti', text: 'Rannan lokki nappas setelin. Nyt se kiertää Kultarantaa.' },
+  { weight: 95, title: 'Puhelin ui', text: 'Äijä tuuletti ennen osumaa. Puhelin löytyy nyt vierasvenesataman pohjasta.' },
+  { weight: 95, title: 'Kruunu tuli', text: '”Mä voitin!” Palkinto oli pahvikruunu. Vuokraa sillä ei makseta.' },
+  { weight: 100, payout: 1, title: 'Euro takas', text: '”Me sovittiin et maksan takas. Ei me sovittu paljonko.”' },
+  { weight: 110, payout: 5, title: 'Vitonen takas', text: 'Äijä palautti vitosen. Pyysi vielä suositusta LinkedIniin.' },
+  { weight: 75, payout: 15, title: 'Pikkutili', text: 'Kerrankin se osui! Sulle kilahti viisitoista ja ryhmään ääniviesti.' },
+  { weight: 75, payout: 25, title: 'Pizzarahat', text: 'Osumasta riitti molemmille. Se haki jo omansa, sulle tuli rahaa.' },
+  { weight: 60, payout: 50, title: 'Toimitusjohtaja', text: 'Yksi osuma ja heti kravatti kaulassa. Sulle siirtyi viiskymppiä.' },
+  { weight: 7, pot: 3000, title: 'Hullu coinari!', text: 'Crazy Time osui! 3 000 € puoliksi. Sulle 1 500 €.' },
+  { weight: 3, pot: 6000, title: 'Tuplacoinari!', text: 'Crazy Timesta 6 000 €! Kumpikin kuittas 3 000 €.' },
+].map((row, i) => ({ ...row, image: 'kauppis-' + (i + 4), payout: row.pot ? row.pot / 2 : row.payout ?? 0 }));
+
 export const decks = {
   event: [
     { title: 'Presidentti Kultarannassa', text: 'Siirry Presidentin kesäasunnon ruutuun.', move: 32 },
@@ -34,6 +64,7 @@ export const decks = {
     { title: 'Nakepin iso dippi', text: 'Pyysit Romppaa tuomaan Nakepista ison dipin. Äijä tuli takas kymmenen litran ämpärin kans.', cash: -35, image: 'kkona-dippi' },
     { title: 'Kultarannan pitopalvelu', text: 'Kävelit kahen kopan kanssa väärään pihaan. Koko hallitus nous seisomaan.', cash: 100, image: 'kkona-juhlat' },
     { title: 'Pasi, yks tippa!', text: 'Pasi kysy paljonko tiskiainetta laitetaan porealtaaseen. Sä tarkotit yhtä tippaa. Pasi yhtä pulloa. Kylpylä laskutti sua.', cash: -120, image: 'kkona-vaahto' },
+    kauppis.ask,
   ],
   post: [
     { title: 'Vanhankaupungin torimyynti', text: 'Saat Naantalin Vanhankaupungin torimyynnistä 100 €.', cash: 100 },
