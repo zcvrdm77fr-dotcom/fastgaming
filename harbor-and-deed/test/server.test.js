@@ -90,7 +90,7 @@ test('private six-player lobby, live updates, authorization, duplicate actions a
     const hostToken = token();
     const host = await post(app.origin, '/api/rooms', { token: hostToken });
     assert.equal(host.status, 201);
-    assert.ok(host.state.code);
+    assert.match(host.state.code, /^R[A-F0-9]{11}$/);
     assert.equal(host.state.players[0].name, 'Pelaaja 1');
     assert.equal(host.state.players[0].credential, undefined);
     assert.equal(host.state.decks, undefined);
@@ -194,6 +194,13 @@ test('the shared Railway entry point serves Kortteli and allows only the configu
     assert.equal(health.status, 200);
     assert.equal(health.headers.get('access-control-allow-origin'), pages);
     assert.equal((await health.json()).game, 'harbor-and-deed');
+    const custom = 'https://nlimonopoly.space';
+    const invitation = await fetch(base + '/api/rooms/R123456789AB/stream', {
+      method: 'OPTIONS', headers: { Origin: custom, 'Access-Control-Request-Headers': 'Authorization' },
+    });
+    assert.equal(invitation.status, 204);
+    assert.equal(invitation.headers.get('access-control-allow-origin'), custom);
+    assert.match(invitation.headers.get('access-control-allow-headers'), /Authorization/);
     const preflight = await fetch(base + '/api/rooms', { method: 'OPTIONS', headers: { Origin: pages } });
     assert.equal(preflight.status, 204);
     assert.equal(preflight.headers.get('access-control-allow-origin'), pages);

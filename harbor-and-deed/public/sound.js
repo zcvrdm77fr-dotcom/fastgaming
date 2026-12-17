@@ -6,7 +6,10 @@ const cardSounds = new Map([
   ['kkona-dippi','splat'],['kkona-juhlat','banjo'],['kkona-vaahto','bubbles'],
   ['kkona-kuitti','cans'],['kkona-live','laugh'],['kkona-laiva','ship']
 ]);
+const kauppisSounds = ['huh','wah','pop','drop','bruh','splat','gull','bubbles','boing','pop','coins','banjo','laugh','sold','coinari','coinari'];
 export function cardSound(card) {
+  if (card.image === 'vankila' || card.jail) return 'jail';
+  if (/^kauppis-\d+$/.test(card.image)) return kauppisSounds[Number(card.image.slice(8))] ?? 'huh';
   return cardSounds.get(card.image) ?? (card.cash > 0 ? 'banjo' : card.cash < 0 ? 'wah' : 'boing');
 }
 
@@ -152,7 +155,15 @@ export function makeSounds(enabled) {
       case 'crash': [0,.11,.19,.25].forEach((t,i)=>{knock(t,300-i*55);note(t,0,0,.16,.47,'noise',2400);});break;
       case 'gull': [0,.17].forEach(t=>vowel(t,866,425,.22,890,1640));break;
       case 'scratch': [0,.095,.21].forEach(t=>{note(t,130,705,.13,.2,'sawtooth',1024);note(t+.045,680,80,.11,.21);});break;
-      case 'jail': knock(0);[510,645,750].forEach(hz=>note(.06,hz,hz,.41,.13,'triangle'));break;
+      case 'coinari':
+        [392,494,587,784,988,1175,1568].forEach((hz,i) => pluck(i*.072,hz));
+        [784,988,1175].forEach(hz => note(.57,hz,hz,.48,.18,'triangle'));
+        break;
+      case 'jail':
+        note(0,0,0,.24,.25,'noise',1800);
+        knock(.24);knock(.33,130);
+        [510,645,750].forEach(hz=>note(.25,hz,hz,.41,.13,'triangle'));
+        break;
       case 'boing': note(0,130,765,.22,.38,'triangle');note(.11,735,185,.38,.28);break;
       case 'drop': note(0,422,132,.17,.22);break;
       default: note(0,282,580,.13,.25);

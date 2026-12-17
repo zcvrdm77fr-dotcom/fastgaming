@@ -43,8 +43,19 @@ const photos = new Map([
   ["Velkuan laiturille tullut ylläripaketti", ["posti", 8, 3, "Avoimessa paketissa on villasukka ja rahaa."]],
 ]);
 
-export function cardPhoto(title) {
-  const frame = photos.get(title);
+const bossAlts = [
+  'Kauppis ojentaa kätensä ja näyttää puhelinta.', 'Kauppis anelee vielä yhtä vitosta.',
+  'Kauppis kohauttaa olkiaan.', 'Tyhjästä lompakosta lentää koi.',
+  'Kauppis repii hiuksiaan puhelinta tuijottaen.', 'Kauppis peittää kasvonsa kebabpaperin ääressä.',
+  'Lokki vie setelin kädestä.', 'Puhelin putoaa laiturilta mereen.',
+  'Kauppis poseeraa kruunu päässä.', 'Kauppis ojentaa yhden euron kolikon.',
+  'Kauppis palauttaa viiden euron setelin.', 'Kauppis tanssii setelit kädessä.',
+  'Kauppis esittelee valtavaa pizzaa.', 'Kauppis esittelee seteliviuhkaa kravatti kaulassa.',
+  'Kauppis pitelee jättimäistä kultakolikkoa kultasateessa.', 'Kauppis juhlii kahden pokaalin kanssa setelisateessa.',
+];
+export function cardPhoto(title, image) {
+  const index = /^kauppis-([0-9]|1[0-5])$/.exec(image)?.[1];
+  const frame = index === undefined ? photos.get(title) : ['kauppis', Number(index), 4, bossAlts[index], 4];
   if (!frame) return null;
   const [sheet, position, cols, alt, rows = 3] = frame;
   const x = position % cols, y = Math.floor(position / cols);

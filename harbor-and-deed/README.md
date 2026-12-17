@@ -1,12 +1,12 @@
 # Harbor & Deed
 
-Harbor & Deed is an original property-trading browser game set in Naantali, Finland. Two to eight players share a 36-space board, buy and develop deeds, negotiate deals, and race to become the last solvent player. The game uses a custom visual identity and a compact layout designed for small screens.
+Harbor & Deed is an original property-trading browser game set in Naantali, Finland. Two to eight players share a 40-space board, buy and develop deeds, negotiate deals, and race to become the last solvent player. The game uses a custom visual identity and a compact layout designed for small screens.
 
 ## Pelaa selaimessa
 
-Avaa [Harbor & Deed GitHub Pagesissa](https://zcvrdm77fr-dotcom.github.io/fastgaming/harbor-and-deed/public/?v=1.5.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
+Avaa [Harbor & Deed GitHub Pagesissa](https://nlimonopoly.space/harbor-and-deed/public/?v=1.16.0). Valitse **Luo huone**, jaa kutsulinkki ja aloita peli, kun vähintään yksi kaveri on liittynyt.
 
-GitHub Pages käyttää FastFishin-Supabasen `harbor-rooms`-toimintoa. Pelaajat liittyvät ilman käyttäjätiliä. Palvelin tarkistaa pelipaikan tunnisteen ja tallentaa siirrot PostgreSQL:n `harbor_deed`-skeemaan. Selain hakee muutokset noin kahden sekunnin välein. Huoneen vetäjä voi valita Classic- tai Saaristokierros-kartan ja muuttaa sääntöjä ennen pelin alkua. Yksityiseen huoneeseen tarvitaan koko kutsulinkki. Julkiset aulat näkyvät **Avoimet huoneet** ‑listassa.
+Uudet R-alkuiset huoneet käyttävät FastGamingin Railway-palvelinta. Palvelin tallentaa siirrot SQLiteen ja lähettää tapahtumat kaikille huoneeseen liittyneille selaimille. Aiemmat kutsut ja tallennetut pelipaikat toimivat alkuperäisessä Supabase-palvelussa sen omilla säännöillä. Huoneen vetäjä voi valita Classic- tai Saaristokierros-kartan ja muuttaa sääntöjä ennen pelin alkua. Yksityiseen huoneeseen tarvitaan koko kutsulinkki. Julkiset aulat näkyvät **Avoimet huoneet** ‑listassa.
 
 Muumimailma Stashin pottiasetus ohjaa verot, sakot ja muut pankille oikeasti maksetut rahat potiksi. Pelaajien keskinäiset vuokrat ja kauppamaksut menevät edelleen suoraan maksun saajalle. Ruudulle saapuva pelaaja saa potin.
 
@@ -28,7 +28,7 @@ The app uses Node.js built-ins with zero third-party runtime dependencies. Run `
 
 ## Railway-julkaisu
 
-Yhdistetty palvelu käynnistyy repon juuresta komennolla `npm start`. Railway-palvelun lähde on repon `main`-haara, ja sen Docker-koonnin juurihakemisto voi olla `/` tai nykyisen Kortteli-palvelun `/kortteli`. Kumpikin käynnistää yhteisen palvelimen. Nykyinen verkkotunnus, portti ja tallennuslevy säilytetään.
+Yhdistetty palvelu käynnistyy repon juuresta komennolla `npm start`. Railway-julkaisu käyttää samaa `gh-pages`-version koodia kuin selaimet. Käytä repon juuressa olevaa Dockerfilea ja julkaise palvelin ennen käyttöliittymää. Nykyinen verkkotunnus, portti ja tallennuslevy säilytetään.
 
 Korttelin reitit pysyvät palvelimen juuressa. Harbor & Deedin reitit ovat osoitepolussa `/harbor-and-deed`. Pelien tallenteet ovat eri tiedostoissa. Jos Railway ilmoittaa liitetyn levyn muuttujassa `RAILWAY_VOLUME_MOUNT_PATH`, Harbor & Deed tallentaa sen `harbor-and-deed/`-alikansioon. `HARBOR_DB_PATH` asettaa tarvittaessa erillisen SQLite-polun. Palvelulle riittää yksi instanssi.
 
@@ -47,7 +47,7 @@ Tarkista julkaisun jälkeen `/api/status` (Kortteli), `/harbor-and-deed/healthz`
 
 The server persists accepted actions before broadcasting them. SQLite uses WAL and full synchronization. Back up the entire persistent volume with a storage snapshot or use SQLite's online backup facilities. Restore backups with the service stopped and restrict access to the database directory. Disconnected lobbies, finished rooms, and in-progress rooms expire after one, three, and seven days since their last accepted player request, respectively. Room presence exists in memory and rebuilds on reconnect.
 
-## GitHub Pagesin huonepalvelu
+## Aiemmat Supabase-huoneet
 
 Palvelintoiminto käyttää samaa pelimoottoria kuin paikallinen Node-palvelin. Tietokannan rivin lukitus estää kahta samanaikaista siirtoa muuttamasta samaa vuoroa. Huoneen ajastin ja botit etenevät, kun huoneeseen yhdistetyt selaimet hakevat tilannetta. Tyhjäksi jääneet huoneet vanhenevat automaattisesti ja niiden tallenteet poistetaan seuraavan huoneen luonnin yhteydessä.
 

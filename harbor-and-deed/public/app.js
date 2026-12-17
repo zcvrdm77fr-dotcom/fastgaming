@@ -1,11 +1,11 @@
-import { makeSounds, gameSounds, cardSound } from './sound.js?v=1.14.0';
+import { makeSounds, gameSounds, cardSound } from './sound.js?v=1.16.0';
 import { startDice } from './dice.js?v=1.7.0';
 import { inviteQR, readInvite, setInvite } from './invite.js?v=1.10.0';
-import { cardPhoto } from './art.js?v=1.14.0';
-import { decksFor } from './cards.js?v=1.14.0';
-import { applyAction, expireDecision, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.15.0';
-import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.15.0';
-import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, spaRent } from './board.js?v=1.15.0';
+import { cardPhoto } from './art.js?v=1.16.0';
+import { decksFor, kauppis, kauppisResults } from './cards.js?v=1.16.0';
+import { applyAction, expireDecision, retireGyms, joinRoom, makePlayer, makeRoom } from './game.js?v=1.16.0';
+import { createSolo, maxBots, nextBot, playSoloStep, replyToTrade, soloDone } from './solo.js?v=1.16.0';
+import { boardFor, groups, groupTiles, settings, tilePosition, tokens, tokenIndex, route, spaRent } from './board.js?v=1.16.0';
 import { cashChoices, defaultOptions, maps } from './options.js?v=1.11.0';
 
 
@@ -58,9 +58,12 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 const pages = location.hostname.endsWith('.github.io') || location.hostname === 'nlimonopoly.space';
-const apiBase = pages ? 'https://dlejaaorjeemvbxwgdvr.supabase.co/functions/v1/harbor-rooms'
+// Keep existing Supabase invites and seat tokens on their original host.
+const originalRoom = id => pages && /^[A-F0-9]{12}$/.test(id);
+const originalApi = 'https://dlejaaorjeemvbxwgdvr.supabase.co/functions/v1/harbor-rooms';
+const apiBase = pages ? 'https://kortteli-huoneet-production.up.railway.app/harbor-and-deed'
   : location.pathname.startsWith('/harbor-and-deed/') ? '/harbor-and-deed' : '';
-const roomCodePattern = /^[A-F0-9]{12}$/;
+const roomCodePattern = /^[RA-F0-9][A-F0-9]{11}$/;
 const randomHex = length => Array.from(
   crypto.getRandomValues(new Uint8Array(length)), byte => byte.toString(16).padStart(2, '0'),
 ).join('');
@@ -74,7 +77,7 @@ const activeOptions = () => game?.options ?? defaultOptions;
 const formatCurrency = new Intl.NumberFormat('fi-FI', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const euro = n => formatCurrency.format(n);
 const seatKey = code => `harbor-http-seat-${code}`;
-const draftKey = code => `harbor-draft-${code || 'new'}`;
+const draftKey = code => `harbor-draft-${code || 'new-r'}`;
 const cachesByStorage = [new Map(), new Map()];
 const params = new URL(location.href).searchParams;
 let { code, invite: inviteToken } = readInvite(new URL(location.href));
@@ -240,16 +243,17 @@ byId('dialog-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 
 async function request(path, { data, token = session?.token, signal } = {}) {
+  const legacy = originalRoom(path.split('/')[3]);
   const headers = {};
   if (data) headers['Content-Type'] = 'application/json';
   if (token) {
-    if (pages) headers['X-Harbor-Seat'] = token;
+    if (legacy) headers['X-Harbor-Seat'] = token;
     else headers.Authorization = `Bearer ${token}`;
   }
   const timeout = AbortSignal.timeout(18_000);
   let response;
   try {
-    response = await fetch(apiBase + path, {
+    response = await fetch((legacy ? originalApi : apiBase) + path, {
       method: data ? 'POST' : 'GET', headers, body: data ? JSON.stringify(data) : undefined,
       cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
@@ -355,7 +359,7 @@ function roomForm(joining) {
   roomCode.input.spellcheck = false;
   roomCode.input.autocapitalize = 'characters';
 
-  const label = joining ? 'Liity huoneeseen' : 'Luo huone';
+  const label = joining ? 'Liity huoneeseen' : pages ? 'Luo huone · Railway' : 'Luo huone';
   const { form, submit } = formWithSubmit(label, async () => {
     submitLabel.textContent = 'Yhdistetään…';
     try { await enterRoom(); }
@@ -382,7 +386,7 @@ function roomForm(joining) {
     save(key, token);
     const path = joining ? `/api/rooms/${target}/join` : '/api/rooms';
     const data = { name: name.input.value.trim(), invite, color: selectedColor };
-    if (!pages) data.token = token;
+    if (!originalRoom(target)) data.token = token;
     if (!joining) data.options = { ...defaultOptions, allowBots: false };
     const result = await request(path, { data, token });
     code = result.state.code;
@@ -411,7 +415,7 @@ function roomForm(joining) {
 
 function inviteLink() {
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('v', '1.14.0');
+  url.searchParams.set('v', '1.15.0');
   setInvite(url, code, activeOptions().privateRoom ? game.inviteKey : '');
   const link = field('Kutsulinkki', 'invite-link', 'url');
   link.input.value = url.href;
@@ -472,7 +476,7 @@ async function connect() {
   streamController?.abort();
   const controller = new AbortController();
   streamController = controller;
-  if (pages) return followSnapshots(controller.signal);
+  if (originalRoom(code)) return followSnapshots(controller.signal);
   let delay = 700;
   streamStatus = 'offline';
   renderConnection();
@@ -612,7 +616,9 @@ function renderAuction() {
   const auction = game?.auction;
   if (!auction || (game.solo && me()?.bankrupt)) return window.showAuctionPanel(null);
   const tile = board[auction.tile];
-  const seats = game.players.filter(p => !p.bankrupt && !p.bot && (sharedDevice() || p.id === session.playerId));
+  const legacy = originalRoom(code) && !game.serverNow;
+  const seats = game.players.filter(p => !p.bankrupt && !p.bot && (sharedDevice() || p.id === session.playerId)
+    && (!legacy || auction.bidder === p.id));
   window.showAuctionPanel({
     tile, color: groups[tile.group]?.color, price: auction.bid, min: auction.bid + 10,
     players: new Map(game.players.map(p => [p.id, { ...p, color: tokens[p.color ?? p.seat].color }])),
@@ -777,7 +783,18 @@ function renderStage() {
     return;
   }
 
-  if (game.phase === 'krouvi') {
+  if (game.phase === 'kauppis' || game.phase === 'kauppisMore') {
+    const second = game.phase === 'kauppisMore';
+    if (myTurn()) {
+      title.textContent = localGame && !game.solo ? turnPlayer.name + ' valitsee' : second ? 'Annatko vielä 5 €?' : 'Annatko 5 €?';
+      description.textContent = current.cash < 5 ? 'Taskussa on alle vitonen.' :
+        localGame ? 'Vain pelirahaa.' : 'Jos aika loppuu, pidät rahasi.';
+      rollAction.append(
+        actionButton(second ? 'Anna vielä 5 €' : 'Anna 5 €', second ? 'giveMore5' : 'give5', { style: 'primary', disabled: current.cash < 5 }),
+        actionButton(second ? 'Ei enempää' : 'Älä anna', second ? 'stop5' : 'refuse5')
+      );
+    } else description.textContent = turnPlayer.name + ' miettii vitosen kohtaloa.';
+  } else if (game.phase === 'krouvi') {
     if (myTurn()) {
       title.textContent = localGame && !game.solo ? turnPlayer.name + ' valitsee' : 'Annatko 20 €?';
       description.textContent = current.cash < 20 ? 'Taskussa on alle 20 €.' : localGame ? 'Valitse laudan keskeltä.' : 'Jos aika loppuu, et anna rahaa.';
@@ -788,7 +805,9 @@ function renderStage() {
     } else description.textContent = turnPlayer.name + ' miettii, antaako 20 €.';
   } else if (game.phase === 'auction') {
     title.textContent = 'Huutokauppa · ' + board[game.auction.tile].name;
-    description.textContent = 'Jokainen tarjous palauttaa kelloon 5 sekuntia.';
+    description.textContent = originalRoom(code) && !game.serverNow
+      ? 'Vanha huone · Tarjousvuorossa ' + playerFor(game.auction.bidder)?.name
+      : 'Jokainen tarjous palauttaa kelloon 5 sekuntia.';
   } else if (game.phase === 'roll') {
     description.textContent = turnPlayer.jail !== null ? 'Vankilassa. Heitä tuplat tai maksa 50 € päästäksesi pois.' : '';
     if (myTurn()) {
@@ -1061,6 +1080,7 @@ const places = {
   38:'kylpyla',
 };
 function placeNames(tile) {
+  if (tile.type === 'jail') return ['vankila'];
   if (tile.name === 'Naantalin Kaivohuone') return [];
   if (tile.id === 30) return ['silta','vanha-silta'];
   return places[tile.id] ? [places[tile.id]] : [];
@@ -1071,7 +1091,8 @@ function placeImage(tile, className, name = placeNames(tile)[0]) {
   const img = node('img', className);
   img.decoding = 'async';
   img.alt = className === 'place-large' ? tile.name + ' · pelin kuvitus' : '';
-  img.src = className === 'place-large' ? photoURL(name) : photoURL(name + '-pieni');
+  img.src = name === 'vankila' ? './memes/vankila.webp' :
+    className === 'place-large' ? photoURL(name) : photoURL(name + '-pieni');
   img.draggable = false;
   return img;
 }
@@ -1182,7 +1203,7 @@ function renderBoard(previous, journey) {
   const label = values ? 'Nopat ' + values.join(' ja ') : '';
   dice.setAttribute('aria-label', demo ? 'Kokeile noppia' : dice.disabled ? label || 'Nopat' : 'Heitä noppia. ' + label);
   const status = byId('board-status');
-  const statusText = game?.status === 'playing' && game.phase !== 'auction' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi','purchase','end','debt'].includes(game.phase))
+  const statusText = game?.status === 'playing' && game.phase !== 'auction' && !(game.solo && soloDone(game)) && !(myTurn() && ['roll','krouvi','kauppis','kauppisMore','purchase','end','debt'].includes(game.phase))
     ? playerFor(game.turn)?.name ?? ''
     : '';
   const activePlayer = playerFor(game?.turn);
@@ -1365,7 +1386,7 @@ async function openRooms() {
   list.textContent = 'Haetaan huoneita…';
   content.append(list);
   try {
-    const { rooms } = await request('/api/rooms');
+    const { rooms } = await request('/api/rooms', {token: null});
     if (!dialog.open || list.parentElement !== content) return;
     if (!rooms.length) return void (list.textContent = 'Ei avoimia huoneita juuri nyt.');
     list.replaceChildren(...rooms.map(room =>
@@ -1593,6 +1614,7 @@ function viewTile(id) {
     content.append(photos);
   }
   if (!tile.price) {
+    if (tile.type === 'goToJail') content.append(jailScene());
     const details = node('p', '', specialDetails[tile.type] ?? `Maksa pankille ${euro(tile.amount)}, kun saavut tähän ruutuun.`);
     details.lang = 'fi';
     content.append(details);
@@ -1737,7 +1759,7 @@ function eraseBrowserData() {
     streamController?.abort();
     clearTimeout(botTimer);
     const fixed = [soloKey, sharedKey, lastRoomKey, 'harbor-name', 'harbor-fast-bots', 'harbor-sound'];
-    const belongs = key => fixed.includes(key) || /^harbor-(http-seat-[A-F0-9]{12}|draft-(new|[A-F0-9]{12}))$/.test(key);
+    const belongs = key => fixed.includes(key) || /^harbor-(http-seat-[RA-F0-9][A-F0-9]{11}|draft-(new(-r)?|[RA-F0-9][A-F0-9]{11}))$/.test(key);
     let ok = true;
     for (const persistent of [false,true]) {
       cachesByStorage[Number(persistent)].clear();
@@ -1781,17 +1803,17 @@ function privacyDialog() {
   }
   if (!actionPending && !(session && !game)) body.append(button('Poista tämän pelin selaintiedot…', eraseBrowserData));
   section('Verkkopeli ja chat', 'Nimimerkki on vapaaehtoinen. Käytä keksittyä nimeä äläkä jaa henkilötietoja chatissa. Muut huoneen pelaajat näkevät nimimerkin, läsnäolon, viestit ja pelitapahtumat. Avoimen huoneen vetäjän nimi näkyy myös huonelistalla. Yksityiseen aulaan pääsee kutsulinkillä, joten jaa se vain pelikavereille.');
-  body.append(node('p','','Verkkopeli edellyttää pelitilan, huone- ja pelaajatunnisteiden sekä yhteyden käsittelyä. Pelipaikan tunnisteesta ja huoneen luojan IP-osoitteesta tallennetaan huonetietoihin tiivisteet. Niillä tunnistetaan pelipaikka ja rajoitetaan huoneiden massaluontia. Huoneessa säilytetään enintään 80 viimeisintä viestiä ja 80 pelitapahtumaa.'));
-  section('Säilytys', 'Viimeisestä tallennetusta pelaajatoiminnosta laskien aula vanhenee vuorokaudessa, käynnissä oleva peli 7 vuorokaudessa ja päättynyt peli 3 vuorokaudessa. Vanhentuneeseen huoneeseen ei pääse. Vanhentuneet huonetiedot siivotaan tietokannasta seuraavan huoneen luonnin yhteydessä. Palveluntarjoajien lokeilla ja varmuuskopioilla on omat säilytysaikansa.');
+  body.append(node('p','','Verkkopeli edellyttää pelitilan, huone- ja pelaajatunnisteiden sekä yhteyden käsittelyä. Pelipaikan tunnisteesta tallennetaan tiiviste. IP-osoitteen perusteella rajoitetaan huoneiden massaluontia. Vanhoissa Supabase-huoneissa säilytetään myös huoneen luojan IP-osoitteen tiiviste. Huoneessa säilytetään enintään 80 viimeisintä viestiä ja 80 pelitapahtumaa.'));
+  section('Säilytys', 'Viimeisestä tallennetusta pelaajatoiminnosta laskien aula vanhenee vuorokaudessa, käynnissä oleva peli 7 vuorokaudessa ja päättynyt peli 3 vuorokaudessa. Vanhentuneeseen huoneeseen ei pääse. Railway siivoaa vanhentuneet huoneet säännöllisesti, kun kaikki pelaajat ovat katkaisseet yhteyden. Supabase siivoaa vanhentuneet huoneet uuden huoneen luonnin yhteydessä. Palveluntarjoajien lokeilla ja varmuuskopioilla on omat säilytysaikansa.');
   section('Käsittelyn perusteet', 'Pelitiedot käsitellään pelaajan pyytämän pelipalvelun toteuttamiseksi. Väärinkäytösten torjunta ja toiminnan suojaaminen perustuvat ylläpitäjän oikeutettuun etuun. Valinnaisen pelipaikan muistamisen peruste on suostumus.');
-  section('Sivusto ja palvelimet', 'GitHub Pages toimittaa sivun ja kirjaa kävijän IP-osoitteen turvallisuussyistä. Verkkopelin huonepalvelu on Supabasessa. Pelitietokannan alue on Tukholma. Palveluntarjoajat voivat käsitellä teknisiä tietoja myös Euroopan talousalueen ulkopuolella. Tietoja siirroista, suojatoimista ja vakiosopimuslausekkeista löydät palveluntarjoajilta.');
+  section('Sivusto ja palvelimet', 'GitHub Pages toimittaa sivun ja kirjaa kävijän IP-osoitteen turvallisuussyistä. Uudet verkkohuoneet toimivat Railwayssa Yhdysvalloissa. Aiemmat, ilman R-etuliitettä luodut huoneet toimivat edelleen Supabasessa Tukholmassa. Palveluntarjoajat voivat käsitellä teknisiä tietoja myös Euroopan talousalueen ulkopuolella. Tietoja siirroista, suojatoimista ja vakiosopimuslausekkeista löydät palveluntarjoajilta.');
   const suppliers = node('p');
-  suppliers.append(link('GitHubin tietosuoja','https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement'),' · ', link('Supabasen tiedonsiirrot','https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq'));
+  suppliers.append(link('Railway','https://railway.com/legal/privacy'), ' · ', link('GitHubin tietosuoja','https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement'),' · ', link('Supabasen tiedonsiirrot','https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq'));
   body.append(suppliers);
   section('Oikeutesi ja yhteydenotto', 'Voit pyytää pääsyä tietoihisi sekä tietojen oikaisua, poistoa, rajoittamista tai siirtoa soveltuvin osin. Voit vastustaa oikeutettuun etuun perustuvaa käsittelyä ja perua suostumuksen ilman vaikutusta aiempaan käsittelyyn.');
   const contact = node('p');
   contact.append('Pelin julkaisija GitHubissa on ',link('zcvrdm77fr-dotcom','https://github.com/zcvrdm77fr-dotcom'),'. Pyydä tarvittaessa ',link('pelin ylläpitäjältä','https://github.com/zcvrdm77fr-dotcom/fastgaming/issues'),' yksityistä yhteydenottotapaa. Älä julkaise henkilötietoja, kutsulinkkejä tai viestien sisältöä julkisesti. Voit tehdä valituksen ',link('tietosuojavaltuutetulle','https://www.tietosuoja.fi/tietoa-meista/asiointi/'),'.');
-  body.append(contact,node('p','local-note','Päivitetty 16.12.2026'));
+  body.append(contact,node('p','local-note','Päivitetty 17.12.2026'));
   content.append(body);
 }
 byId('privacy-button').addEventListener('click', privacyDialog);
@@ -1813,6 +1835,7 @@ byId('rules-button').addEventListener('click', () => {
     ['Omistajien värit', 'Vapaat kohteet ovat harmaita. Kun pelaaja ostaa kohteen, ruutu saa hänen nappulansa värin. Ruutuun pysähtyvä vieras ei vaihda sen väriä. Avaa ruutu nähdäksesi omistajan ja saman alueen muut kiinteistöt.'],
     ['Naantalin kylpylä', spaRule],
     ['Taimon Krouvi', 'Posti- tai Yllätys-ruudussa sinulta voidaan pyytää 20 €. Jos annat rahat, saat 30 € takaisin jommankumman seuraavan oman vuorosi alussa. Jos kieltäydyt tai aika loppuu, menetät 75 € seuraavan oman vuorosi alussa. Tuplat eivät aikaista tapahtumaa.'],
+    ['Kauppis Final Boss', 'Yllätyskortissa voit antaa 5 pelieuroa tai kieltäytyä. Kauppis pyytää toista vitosta 20 %:n todennäköisyydellä. Saat päättää uudelleen. Ajan loppuessa et anna rahaa. 12 tuloksesta kaksi on isoja osumia, joiden yhteinen todennäköisyys on 1 % tulosta arvottaessa. Saat silloin puolet potista.'],
     ['Voita peli', 'Velka maksetaan automaattisesti, kun rahaa on tarpeeksi. Maksamaton velka voi johtaa konkurssiin. Vuoron eri toiminnoille on 150 sekuntia ja huutokauppavuorolle 30 sekuntia. Viimeinen jäljelle jäänyt voittaa.'],
   ];
   for (const [heading, text] of sections) rules.append(node('h3', '', heading), node('p', '', text));
@@ -2059,7 +2082,8 @@ function queueBot() {
   const state = localGame;
   if (!nextBot(state) || table.classList.contains('tossing') || document.hidden) return;
   const showCard = state.card && state.phase !== 'auction';
-  const delay = showCard ? (fastBots ? 550 : 1550) : fastBots ? 125 :
+  const feature = state.card?.image === 'vankila' || state.card?.image?.startsWith('kauppis-');
+  const delay = showCard ? (fastBots ? 550 : feature ? 2650 : 1550) : fastBots ? 125 :
     state.phase === 'auction' ? 750 : 425;
   botTimer = setTimeout(() => {
     if (localGame !== state || document.hidden || settleLocalAuction()) return;
@@ -2111,8 +2135,20 @@ const pictures = {
   dj: 'Aurinkolasipäinen kissa levysoittimien takana',
   hirvi: 'Hirvi vaahtokylvyssä',
 };
+function jailScene(reason = '') {
+  const scene = node('article','jail-scene');
+  const photo = node('img','jail-photo');
+  photo.src = './memes/vankila.webp';
+  photo.alt = 'Kaksi sinipukuista vartijaa ja karvainen vanki Muumimaailman kaltereiden takana. Muokattu kuva.';
+  const gate = node('div','jail-gate');
+  gate.setAttribute('aria-hidden','true');
+  scene.append(photo,gate,node('strong','','Mene vankilaan'));
+  if (reason) scene.append(node('p','',reason));
+  return scene;
+}
+
 function picture(card) {
-  const photo = cardPhoto(card.title);
+  const photo = cardPhoto(card.title, card.image);
   if (photo) {
     const image = node('div', 'card-meme still');
     image.setAttribute('role', 'img');
@@ -2140,6 +2176,7 @@ function picture(card) {
   return image;
 }
 function drawCard(card) {
+  if (card.image === 'vankila') return jailScene(card.text);
   // Refresh previously saved cards without changing their monetary result.
   if (card.image === 'pantti') card = decksFor(activeOptions().map).post.find(entry => entry.image === 'pantti');
   const replacement = card.image === 'kkona-taksi' ? 'kkona-dippi' : card.image === 'kkona-vene' ? 'kkona-vaahto' : null;
@@ -2147,7 +2184,11 @@ function drawCard(card) {
   const item = node('article','card-drawn');
   const heading = node('div','meme-heading');
   heading.append(node('strong','',card.title));
-  if (card.cash) heading.append(node('b',card.cash > 0 ? 'gain' : 'loss',(card.cash > 0 ? '+' : '')+euro(card.cash)));
+  if (card.pot) item.classList.add('big-hit');
+  if (card.spent !== undefined) {
+    if (card.spent) heading.append(node('b',card.cash > 0 ? 'gain' : card.cash < 0 ? 'loss' : '',
+      'Netto ' + (card.cash > 0 ? '+' : '') + euro(card.cash)));
+  } else if (card.cash) heading.append(node('b',card.cash > 0 ? 'gain' : 'loss',(card.cash > 0 ? '+' : '')+euro(card.cash)));
   const art = picture(card);
   if (art) item.append(art);
   item.append(heading,node('p','',card.text));
@@ -2166,10 +2207,21 @@ function showLandedCard(card) {
   const key = [game.turn,game.round,game.lastRoll?.id,card.image,card.title].join('/');
   if (box.dataset.key === key) return;
   box.dataset.key = key;
+  box.dataset.kind = card.image === 'vankila' ? 'jail' : card.image?.startsWith('kauppis-') ? 'kauppis' : 'standard';
+  if (box.dataset.kind === 'jail') {
+    box.replaceChildren(drawCard(card));
+    box.hidden = false;
+    return;
+  }
   box.dataset.flow = card.cash > 0 ? 'gain' : card.cash < 0 ? 'loss' : 'story';
-  box.dataset.choice = game.phase === 'krouvi' ? 'yes' : 'no';
+  box.dataset.choice = ['krouvi','kauppis','kauppisMore'].includes(game.phase) ? 'yes' : 'no';
   const face = drawCard(card);
   const label = node('span','card-source', card.deck === 'krouvi' ? 'Taimon Krouvi' : card.deck === 'post' ? 'Posti' : 'Yllätys');
+  if (box.dataset.kind === 'kauppis') {
+    label.textContent = card.spent !== undefined
+      ? 'Annoit ' + euro(card.spent) + ' · Sait ' + euro(card.payout)
+      : game.phase === 'kauppisMore' ? 'Kauppis · lisäpyyntö' : 'Yllätys · pelirahaa';
+  }
   face.prepend(label);
   if (!face.querySelector('.card-meme')) {
     const stamp = node('div', 'stamp');
@@ -2191,17 +2243,46 @@ function showLandedCard(card) {
   box.hidden = false;
 }
 
+function previewJail() {
+  const content = openDialog('Muumimaailman vankila');
+  const replay = () => {
+    content.replaceChildren(jailScene('Et saa lähtörahaa.'),button('Näytä uudelleen', replay));
+    sounds.play('jail');
+  };
+  replay();
+}
+
+// The gallery never calls act() or consumes a draw, including in an online room.
+function showKauppis() {
+  const content = openDialog('Kauppis Final Boss');
+  const choices = node('div','meme-list boss-choices');
+  choices.append(...Object.values(kauppis).map(drawCard));
+  const results = node('div','meme-list');
+  for (const card of [...kauppisResults].reverse()) {
+    const face = drawCard(card);
+    const amount = card.payout ? 'Saat ' + euro(card.payout) : 'Ei palautusta';
+    face.append(node('div','boss-payout',amount + ' · ' + (card.weight / 10).toLocaleString('fi-FI') + ' %'));
+    results.append(face);
+  }
+  content.append(node('p','', 'Esikatselu · Kaikki rahat ovat pelirahaa. Kuvat ovat tekoälyllä tehtyjä.'),
+    choices, node('h3','','12 mahdollista loppua'),
+    node('p','', 'Lisävitosta kysytään 20 %:n todennäköisyydellä. Jos kieltäydyt, ensimmäinen vitonen jää Kauppikselle. Alla näkyy, paljonko saat takaisin, kun tulos arvotaan.'),
+    results, button('Katso myös vankila-animaatio',previewJail));
+}
+
 function showDeck(type) {
   const content = openDialog(type === 'event' ? 'Yllätys' : type === 'post' ? 'Posti' : 'Meemikortit');
   const decks = decksFor(activeOptions().map);
   const list = node('div','meme-list');
   const cards = type ? decks[type] : [...decks.event,...decks.post];
   // Keep the new cards together in the preview only. Never sort the live deck.
-  const priority = card => ['kkona-dippi','kkona-vaahto'].includes(card.image) ? -1 : card.image?.startsWith('kkona-') ? 0 : 1;
+  const priority = card => card.choice === 'kauppis' ? -3 : card.jail ? -2 : ['kkona-dippi','kkona-vaahto'].includes(card.image) ? -1 : card.image?.startsWith('kkona-') ? 0 : 1;
   for (const card of [...cards].sort((a,b) => priority(a) - priority(b))) {
     // The preview has no owner. Only a drawn card names the player's property.
     const preview = card.properties ? { ...card, text: card.text.replace(' {property}', '') } : card;
     const face = drawCard(preview);
+    if (card.choice === 'kauppis') face.append(button('Näytä 12 loppua', showKauppis,'button button-primary'));
+    if (card.jail) face.append(button('Katso animaatio', previewJail,'button button-secondary'));
     const listen = button('Kuuntele ääni', () => sounds.play(cardSound(card)), 'sample-sound', !sounds.enabled());
     listen.setAttribute('aria-label','Kuuntele ääni · ' + card.title);
     if (!sounds.enabled()) listen.textContent = 'Peliäänet mykistetty';
@@ -2220,6 +2301,8 @@ if (restored) setLocal(restored);
 else {
   renderEverything();
   if (session) void connect();
+  else if (!code && params.get('kortti') === 'kauppis') showKauppis();
+  else if (!code && params.get('kortti') === 'vankila') previewJail();
 }
 function reconnect() {
   if (session && !localGame && !document.hidden) void connect();
