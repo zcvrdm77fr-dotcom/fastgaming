@@ -78,7 +78,7 @@ if (location.protocol !== "file:") {
     url.searchParams.delete("huone");
     url.hash = inviteCode;
   }
-  if (url.href !== location.href) history.replaceState(null, "", url);
+  if (url.href !== location.href) window.history.replaceState(null, "", url);
 }
 const previousSeat=load(roomKey,sessionStorage)||load(lastSeatKey);
 let credentials=!networkAvailable||(inviteCode&&inviteCode!==previousSeat?.code)||(previousSeat?.server&&previousSeat.server!==serverKey)?null:previousSeat,room=null,busy=false,polling=false,botTimer=0,toastTimer=0,sound=!!load("kortteli.sound"),ctx=null,modal="",activeId=null,connected=true;
